@@ -71,8 +71,10 @@ checks:
       - {that: json.services.services.degraded_embedding_artifacts, len_eq: 0}
       # Warn only: a mapped Key Event drops out of the snapshot when AOP-Wiki authors take it out of
       # every AOP (AOPs 624-629 were rewritten on 2026-11-25). That is content drift upstream, not an outage.
-      - {that: json.services.services.ke_snapshot.missing_from_snapshot, not_matches: "KE (?!1419\\b)\\d+", warn: true,
-         label: "no Key Event missing from the snapshot except the allowlisted KE 1419"}
+      # Mappings are KE-centric and stay when their KE leaves all AOPs, so known orphans are allowlisted:
+      # 1419 (deleted), and 134, 1306, 2405, 2408, 2410, 2412 (left AOPs 624-629 on 2026-11-25).
+      - {that: json.services.services.ke_snapshot.missing_from_snapshot, not_matches: "KE (?!(?:1419|134|1306|2405|2408|2410|2412)\\b)\\d+", warn: true,
+         label: "no Key Event missing from the snapshot except the allowlisted KEs 1419, 134, 1306, 2405, 2408, 2410, 2412"}
       - {that: json.version, matches: '^\d+\.\d+\.\d+$'}
       - {that: json.build, matches: '^[0-9a-f]{7,40}$'}
     inv_ids: [mb-health-deep]
