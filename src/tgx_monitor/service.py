@@ -267,7 +267,7 @@ class Service:
         started = time.monotonic()
         try:
             manifest = await asyncio.to_thread(backup, self.store, self.backup_dir,
-                                               scratch=self.scratch_dir)
+                                               now=now, scratch=self.scratch_dir)
         except Exception as exc:
             await self._hc_ping("monitor-backup", "fail", f"{type(exc).__name__}: {exc}")
             raise
