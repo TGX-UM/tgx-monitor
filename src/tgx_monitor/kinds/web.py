@@ -24,6 +24,7 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 
 from ..catalogue import Check
+from ..http import NODE_VIAS
 from ..model import Observation
 from .base import Context, Kind, github_read_token, register
 
@@ -32,7 +33,7 @@ from .base import Context, Kind, github_read_token, register
 class HttpKind(Kind):
     name = "http"
     required = ("url",)
-    vias = ("public", "tgx1", "tgx2")
+    vias = ("public", *NODE_VIAS)
 
     async def observe(self, check: Check, via: str, ctx: Context) -> Observation:
         r = check.request

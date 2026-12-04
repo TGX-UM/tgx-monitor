@@ -277,13 +277,13 @@ async def test_registry_public_with_nodes() -> None:
         check("registry", {"image": "ghcr.io/vhp4safety/oppbk:latest"}), "public", c)
     v = o.values
     assert v["reachable"] and v["digest"] == "sha256:d1" and v["auth"] == "anonymous"
-    assert v["present_on_nodes"] == ["tgx1"] and v["missing_on_nodes"] == ["tgx2"]
+    assert v["present_on_nodes"] == ["tgx1"] and v["missing_on_nodes"] == ["tgx2", "strato1"]
     assert v["node_digest_match"] == {"tgx1": True}
     assert {s[0] for s in c.http.seen} <= {"HEAD", "GET"}
     c = ctx(registry_route(private=False), docker=HalfDocker())
     o = await KINDS["registry"]().observe(
         check("registry", {"image": "ghcr.io/vhp4safety/oppbk:latest"}), "public", c)
-    assert o.values["nodes_unknown"] == ["tgx2"] and o.values["missing_on_nodes"] == []
+    assert o.values["nodes_unknown"] == ["tgx2"] and o.values["missing_on_nodes"] == ["strato1"]
 
 
 class DigestOnlyDocker(FakeDocker):
@@ -300,7 +300,7 @@ async def test_registry_digest_only_image_counts_as_present() -> None:
     o = await KINDS["registry"]().observe(
         check("registry", {"image": "ghcr.io/vhp4safety/oppbk:latest"}), "public", c)
     v = o.values
-    assert v["present_on_nodes"] == ["tgx1", "tgx2"] and v["missing_on_nodes"] == []
+    assert v["present_on_nodes"] == ["tgx1", "tgx2"] and v["missing_on_nodes"] == ["strato1"]
     assert v["node_digest_match"] == {"tgx1": True, "tgx2": True}
 
 

@@ -11,7 +11,7 @@ what ``deploy/socket-proxy.md`` puts on the command line and what
 Why one proxy per node: swarm-wide objects (services, tasks, nodes, task logs) are
 answered by any manager, but images, containers and events are local to the engine that
 is asked. ``tasks.docker-proxy`` lists one IP per node; ``/info`` on each tells which
-node it is. Swarm-wide calls go to tgx1 first and fall over to tgx2, so one dead engine
+node it is. Swarm-wide calls go to tgx1 first, then tgx2, then strato1, so one dead engine
 does not blind the monitor (the 2026-11-02 tgx1 dockerd hang).
 
 Why redaction here: ``/services`` and ``/tasks`` carry ``ContainerSpec.Env`` in plain
@@ -47,7 +47,10 @@ PROXY_DNS = os.environ.get("TGXMON_DOCKER_PROXY", "tasks.docker-proxy")
 PROXY_PORT = 2375
 
 # Node hostname prefix -> alias used everywhere else (``via``, pages, alerts).
-NODE_ALIASES = {"h3068544": "tgx1", "h2973005": "tgx2"}
+NODE_ALIASES = {"h3068544": "tgx1", "h2973005": "tgx2", "h2895364": "strato1"}
+
+# Swarm-wide calls try the proxies in this order (tgx1 first, where public DNS points).
+NODE_ORDER = ("tgx1", "tgx2", "strato1")
 
 # The proxy's -allowGET pattern. socket-proxy anchors it (^...$) itself and matches the
 # path only, never the query string; the outer group keeps the anchors on every branch.
@@ -222,7 +225,9 @@ class DockerAPI:
             return Endpoint(base, node_alias(name), name, node_id)
 
         found = await asyncio.gather(*(probe(b) for b in await self._base_urls()))
-        self._eps = {e.alias: e for e in sorted((e for e in found if e), key=lambda e: e.alias)}
+        order = {a: i for i, a in enumerate(NODE_ORDER)}
+        self._eps = {e.alias: e for e in sorted((e for e in found if e),
+                                                key=lambda e: (order.get(e.alias, 99), e.alias))}
         self._eps_at = time.monotonic()
         return dict(self._eps)
 

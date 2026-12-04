@@ -6,7 +6,7 @@ pulls from, admin pages that must stay shut, and the monitor's own health. Each 
 reads a source that can be absent or rate-limited, so "could not tell" (``unknown``)
 is kept apart from "is broken" (``error``/a failed assertion) throughout.
 
-host (via agent:tgx1 | agent:tgx2)
+host (via agent:tgx1 | agent:tgx2 | agent:strato1)
     request ``{signal: mdstat|disk|memory|load|boot|peer|root_status|hidrive|agent}``.
     Reads ``ctx.agents.signals()`` (:class:`tgx_monitor.agent.AgentClient`). An agent that
     does not answer gives ``unknown`` for every signal except ``agent``, whose job is to
@@ -48,7 +48,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from ..catalogue import Check
-from ..http import NODES, Fetched
+from ..http import AGENT_VIAS, NODE_VIAS, NODES, Fetched
 from ..model import Call, Observation, iso
 from ..redact import redact_text
 from .base import Context, Kind, github_read_token, register
@@ -88,7 +88,7 @@ SIGNALS = ("mdstat", "disk", "memory", "load", "boot", "peer", "root_status", "h
 class HostKind(Kind):
     name = "host"
     required = ("signal",)
-    vias = ("agent:tgx1", "agent:tgx2")
+    vias = AGENT_VIAS
 
     @classmethod
     def validate_request(cls, request: dict[str, Any], via: list[str]) -> list[str]:
@@ -451,7 +451,7 @@ class RegistryKind(Kind):
             return {}
         want = local_names(registry, repo, ref)
         present, missing, unknown, match = [], [], [], {}
-        for node in sorted(NODES):
+        for node in NODES:
             try:
                 images = await ctx.docker.images(node, calls)
             except Exception:  # noqa: BLE001 - DockerError, or that node's proxy is gone
@@ -476,7 +476,7 @@ class RegistryKind(Kind):
 class SecurityKind(Kind):
     name = "security"
     required = ("url",)
-    vias = ("public", "tgx1", "tgx2")
+    vias = ("public", *NODE_VIAS)
 
     @classmethod
     def validate_request(cls, request: dict[str, Any], via: list[str]) -> list[str]:
@@ -484,7 +484,7 @@ class SecurityKind(Kind):
         if str(request.get("method", "GET")).upper() not in ("GET", "HEAD"):
             probs.append("security checks only ever send GET or HEAD")
         if "{node_ip}" in str(request.get("url", "")) and "public" in via:
-            probs.append("{node_ip} in url needs via tgx1/tgx2, not public")
+            probs.append("{node_ip} in url needs a node via (tgx1, tgx2, strato1), not public")
         if not request.get("expect_status") and not request.get("absent_markers"):
             probs.append("security needs expect_status or absent_markers")
         return probs

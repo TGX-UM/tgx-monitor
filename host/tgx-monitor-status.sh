@@ -11,7 +11,7 @@
 # outside its output file and the lock file. Each probe is wrapped in `timeout 20`
 # and a probe that fails or times out is recorded as such; it never stops the run.
 #
-# Install (root, both nodes):   see host/README.md
+# Install (root, all three nodes: tgx1, tgx2, strato-1):   see host/README.md
 #   install -m 0755 tgx-monitor-status.sh /usr/local/sbin/tgx-monitor-status
 #   echo '*/5 * * * * root /usr/local/sbin/tgx-monitor-status' > /etc/cron.d/tgx-monitor-status
 #
@@ -21,6 +21,8 @@
 #   NO_PING=1    never ping healthchecks (implied when STATUS_OUT is set)
 #   LOCK_FILE    flock file         (default /run/tgx-monitor-status.lock; not /run/lock,
 #                which is world-writable: anyone could pre-create and hold the lock there)
+#   GLUSTER_MOUNT     the volume's mount point (default /mnt/gluster)
+#   GLUSTER_MOUNT_LOG its FUSE client log (default /var/log/glusterfs/mnt-gluster.log)
 #   Tests only:  STATUS_TEST_BIN (dir of fake tools put first on PATH), MDSTAT (file
 #                read instead of /proc/mdstat), PROBE_TIMEOUT (seconds, default 20)
 
@@ -35,6 +37,8 @@ NO_PING=${NO_PING:-}
 LOCK_FILE=${LOCK_FILE:-/run/tgx-monitor-status.lock}
 MDSTAT=${MDSTAT:-/proc/mdstat}
 T=${PROBE_TIMEOUT:-20}
+GLUSTER_MOUNT=${GLUSTER_MOUNT:-/mnt/gluster}
+GLUSTER_MOUNT_LOG=${GLUSTER_MOUNT_LOG:-/var/log/glusterfs/mnt-gluster.log}
 
 # One run at a time: a hung gluster call must not pile up runs every 5 minutes.
 exec 9>"$LOCK_FILE" || exit 0
@@ -47,24 +51,54 @@ START=$(date +%s)
 # run NAME CMD...: stdout -> NAME.out, stderr (capped) -> NAME.err, exit code -> NAME.rc.
 # Exit code 124 means the 20 s timeout hit, 127 that the tool is not installed.
 run() {
-    local name=$1
-    shift
-    timeout "$T" "$@" >"$WORK/$name.out" 2>"$WORK/$name.err" </dev/null
+    run_t "$T" "$@"
+}
+# run_t SECONDS NAME CMD...: the same with its own timeout.
+run_t() {
+    local secs=$1 name=$2
+    shift 2
+    timeout "$secs" "$@" >"$WORK/$name.out" 2>"$WORK/$name.err" </dev/null
     echo $? >"$WORK/$name.rc"
     truncate -s '<4096' "$WORK/$name.err" 2>/dev/null || true
 }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# --- GlusterFS: volumes, heal summary per volume, peers -----------------------------
+# --- GlusterFS: volumes, heal state and client connections per volume, peers --------
+# `info summary` walks every pending entry and can take minutes during a big heal, so it
+# gets a longer timeout, and `statistics heal-count` (seconds) gives the pending counts
+# anyway. `volume status ... clients` takes the volume lock, which another node's run of
+# this script may hold at the same minute: retry a few times after a short random wait.
 if have gluster; then
     run gluster_volumes gluster volume list
     if [ "$(cat "$WORK/gluster_volumes.rc")" = 0 ]; then
         while read -r vol; do
             case $vol in '' | *[!A-Za-z0-9._-]*) continue ;; esac
-            run "heal__$vol" gluster volume heal "$vol" info summary
+            run_t $((T * 3)) "heal__$vol" gluster volume heal "$vol" info summary
+            run "healcount__$vol" gluster volume heal "$vol" statistics heal-count
+            for try in 1 2 3; do
+                run "clients__$vol" gluster volume status "$vol" clients
+                [ "$(cat "$WORK/clients__$vol.rc")" = 0 ] && break
+                grep -qiE 'another transaction|locking failed|lock' \
+                    "$WORK/clients__$vol.out" "$WORK/clients__$vol.err" || break
+                [ "$try" = 3 ] || sleep $((RANDOM % 5 + 2))
+            done
         done <"$WORK/gluster_volumes.out"
     fi
     run gluster_peers gluster peer status
+fi
+
+# --- the volume's FUSE mount on this node: mounted, answering, and its client log -----
+# "Exhausted all volfile servers" means the mount lost its connection to every glusterd:
+# it keeps serving, but never learns of graph changes (2026-11, a replica that silently
+# stopped healing for weeks). The log is root-only, hence here and not in the agent.
+printf '%s\n' "$GLUSTER_MOUNT" >"$WORK/mount.path"
+run mount__fstype findmnt -n -o FSTYPE --mountpoint "$GLUSTER_MOUNT"
+run mount__statfs stat -f -c %T "$GLUSTER_MOUNT"
+if [ -r "$GLUSTER_MOUNT_LOG" ]; then
+    touch "$WORK/mountlog.present"
+    # shellcheck disable=SC2016  # $1 expands in the inner sh, on purpose
+    run mountlog sh -c 'tail -n 20000 "$1" | grep -F "Exhausted all volfile servers" | tail -n 500' \
+        sh "$GLUSTER_MOUNT_LOG"
 fi
 
 # --- md RAID: mdadm --detail for each array the kernel lists -------------------------
@@ -135,7 +169,7 @@ def probe(name):
         errors.append(f"{name}: timed out")
     elif rc == 127:
         errors.append(f"{name}: command not found")
-    elif rc != 0 and name.split("__")[0] not in ("unit", "systemd", "smart"):
+    elif rc != 0 and name.split("__")[0] not in ("unit", "systemd", "smart", "mount"):
         err = (read(name + ".err") or "").strip().splitlines()
         errors.append(f"{name}: exit {rc}" + (f": {err[0][:200]}" if err else ""))
     return read(name + ".out", ""), rc
@@ -146,7 +180,7 @@ def num(rx, text):
     return int(m.group(1)) if m else None
 
 
-status = {"schema": 1, "generated_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+status = {"schema": 2, "generated_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
           "host": (read("hostname") or "").strip(), "kernel": (read("kernel") or "").strip()}
 
 # Gluster
@@ -172,17 +206,64 @@ else:
         }
         if rc != 0:
             v["heal_pending"] = v["split_brain"] = None
+        # heal-count: "Brick <b>" [Status: ...] "Number of entries: <n or ->" per brick.
+        text, rc = probe("healcount__" + vol)
+        counts = re.findall(r"^Brick (\S+)\s*\n(?:Status: [^\n]*\n)?Number of entries:\s*(\S+)",
+                            text or "", re.M)
+        v["heal_count_by_brick"] = {b: int(n) if n.isdigit() else None for b, n in counts}
+        v["heal_count"] = (sum(v["heal_count_by_brick"].values())
+                           if rc == 0 and counts and all(n.isdigit() for _, n in counts)
+                           else None)
+        # clients: "Brick : <b>" then "Clients connected : <n>" per brick.
+        text, rc = probe("clients__" + vol)
+        clients = {b: int(n) for b, n in re.findall(
+            r"^Brick : (\S+)\s*\nClients connected : (\d+)", text or "", re.M)}
+        v["clients_by_brick"] = clients
+        v["clients_min"] = min(clients.values()) if rc == 0 and clients else None
+        v["bricks_seen"] = max(v["bricks"], len(counts), len(clients))
         g["volumes"][vol] = v
-    ok_vols = [v for v in g["volumes"].values() if v["ok"]]
+    vols = list(g["volumes"].values())
+    ok_vols = [v for v in vols if v["ok"]]
     g["heal_pending"] = sum(v["heal_pending"] for v in ok_vols) if ok_vols else None
     g["split_brain"] = sum(v["split_brain"] for v in ok_vols) if ok_vols else None
     g["bricks_down"] = sum(v["bricks"] - v["bricks_connected"] for v in ok_vols)
+    g["bricks_total"] = max((v["bricks_seen"] for v in vols), default=0)
+    hc = [v["heal_count"] for v in vols]
+    g["heal_count"] = sum(hc) if vols and None not in hc else None
+    cm = [v["clients_min"] for v in vols]
+    g["clients_min"] = min(cm) if vols and None not in cm else None
     peers_out, peers_rc = probe("gluster_peers")
     states = re.findall(r"^State: (.*)$", peers_out or "", re.M)
     g["peers_total"] = num(r"Number of Peers:\s*(\d+)", peers_out or "")
     g["peers_connected"] = sum(1 for s in states if "(Connected)" in s)
     g["peer_states"] = [s.strip() for s in states]
     status["gluster"] = g
+
+# The FUSE mount and its log. Gluster logs in UTC: "[2026-12-03 06:26:01.123456 +0000] I ..."
+EXHAUSTED_WINDOW_S = 1800
+fstype, rc = probe("mount__fstype")
+_, statfs_rc = probe("mount__statfs")
+gm = {"path": (read("mount.path") or "").strip() or None, "fstype": (fstype or "").strip() or None,
+      "mounted": (fstype or "").strip().startswith("fuse.glusterfs"),
+      "responsive": statfs_rc == 0,
+      "log_present": os.path.exists(os.path.join(work, "mountlog.present")),
+      "exhausted_recent": None, "exhausted_last_at": None,
+      "exhausted_window_s": EXHAUSTED_WINDOW_S}
+if gm["log_present"]:
+    text, rc = probe("mountlog")
+    if rc == 0:
+        now_utc = dt.datetime.now(dt.UTC)
+        stamps = []
+        for ln in (text or "").splitlines():
+            m = re.match(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})", ln)
+            if m:
+                stamps.append(dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
+                              .replace(tzinfo=dt.UTC))
+        gm["exhausted_recent"] = sum(1 for s in stamps
+                                     if (now_utc - s).total_seconds() <= EXHAUSTED_WINDOW_S)
+        if stamps:
+            gm["exhausted_last_at"] = max(stamps).isoformat(timespec="seconds")
+status["gluster_mount"] = gm
 
 # md RAID
 md = {}

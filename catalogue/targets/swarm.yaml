@@ -6,11 +6,13 @@ criticality: high
 owners: [marvinm2, egonw]
 depends_on: []
 public: true
-public_summary: The two-node cluster that runs the department services has a leader and both nodes are ready.
+public_summary: The three-node cluster that runs the department services has a leader and all nodes are ready.
 links: []
 notes: >-
-  Two managers and no third: when either node's Docker dies the swarm has no leader and
-  nothing can be rescheduled (2026-10-22 on tgx2, 2026-11-02 on tgx1). The per-node agents
+  Three managers since 2026-12-01 (tgx1, tgx2 and strato1), so one node's Docker can die
+  and the other two keep a leader. With two managers, as before, either node going down
+  froze the swarm (2026-10-22 on tgx2, 2026-11-02 on tgx1). Which manager leads does not
+  matter for routing: public DNS points at tgx1's proxy whoever leads. The per-node agents
   cross-check each other, and their healthchecks pings are the dead-man switch that keeps
   alerting when the monitor core itself is gone.
 checks:
@@ -18,27 +20,26 @@ checks:
     kind: swarm
     every: 5m
     via: [core]
-    describe: The swarm has exactly one leader, two reachable managers and both nodes ready.
-    purpose: The cluster needs both servers healthy and a leader; otherwise nothing can be restarted or moved.
+    describe: The swarm has exactly one leader, three reachable managers and all three nodes ready.
+    purpose: The cluster needs its servers healthy and a leader; otherwise nothing can be restarted or moved.
     request: {check: nodes}
     assert:
       - {that: leader_count, eq: 1, label: "exactly one leader (a 503 'no leader' fails the check)"}
-      - {that: node_count, eq: 2}
-      - {that: manager_count, eq: 2}
+      - {that: node_count, eq: 3}
+      - {that: manager_count, eq: 3}
       - {that: not_ready, len_eq: 0, label: "every node ready and active"}
       - {that: unreachable_managers, len_eq: 0}
-      - {that: leader, eq: tgx1, warn: true, label: "the leader is tgx1, where public DNS points"}
     inv_ids: [ctl-leader, ctl-info]
 
   - id: swarm-peer-ports
     kind: host
     every: 5m
-    via: ["agent:tgx1", "agent:tgx2"]
-    describe: Each node reaches the other on the swarm, gossip, Gluster and HTTPS ports.
-    purpose: The two servers must reach each other, or storage and failover stop working.
+    via: ["agent:tgx1", "agent:tgx2", "agent:strato1"]
+    describe: Each node reaches the other two on the swarm, gossip, Gluster and HTTPS ports.
+    purpose: The servers must reach each other, or storage and failover stop working.
     request: {signal: peer}
     assert:
-      - {that: peer.all_ok, eq: true, label: "peer ports 2377, 7946, 24007 and 443 all connect"}
+      - {that: peer.all_ok, eq: true, label: "ports 2377, 7946, 24007 and 443 connect on both other nodes"}
       - {that: peer.ports.2377.ok, eq: true, label: "swarm raft port 2377"}
       - {that: peer.ports.443.ok, eq: true, label: "the peer's proxy answers on 443"}
     inv_ids: [ctl-peer-ports, gl-processes-ports]
@@ -46,7 +47,7 @@ checks:
   - id: swarm-agents
     kind: host
     every: 5m
-    via: ["agent:tgx1", "agent:tgx2"]
+    via: ["agent:tgx1", "agent:tgx2", "agent:strato1"]
     describe: The monitoring agent on each node answers with fresh data and sees the monitor core's heartbeat.
     purpose: The monitor's helpers on each server must report in, or server problems go unseen.
     request: {signal: agent}

@@ -11,15 +11,15 @@ ALL``, on the private overlay ``tgxmon_int``) and does three things every 30 s:
    (host-global for mdstat, meminfo, loadavg, stat), ``statvfs`` of read-only binds,
    the root status JSON that Egon's cron writes (``host/tgx-monitor-status.sh``: Gluster
    heal, mdadm, SMART, which need root), a capped listing of the HiDrive backup dirs,
-   and TCP reachability of the peer node's swarm, Gluster and Traefik ports.
+   and TCP reachability of the other nodes' swarm, Gluster and Traefik ports.
 2. **Serves them** as ``GET /signals`` on port 8001 for core (the ``host`` kind reads
    them through :class:`AgentClient`). Nothing here judges; core's assertions do.
-3. **Is a dead-man switch for core and the peer.** It writes ``<node>.json`` into a
-   shared Gluster dir and reads the peer's file and ``core.json`` from the same dir.
+3. **Is a dead-man switch for core and the other nodes.** It writes ``<node>.json`` into
+   a shared Gluster dir and reads the other nodes' files and ``core.json`` from that dir.
    Core must write ``core.json`` there (``{"node": "core", "ts": "<ISO UTC>"}``, at least
    once a minute, atomically; :func:`write_heartbeat` does it). The agent then pings its
-   own healthchecks.io check (``agent-<node>``): success when both are fresh, ``/fail``
-   with the reason when either is older than 5 min. That alert path survives core
+   own healthchecks.io check (``agent-<node>``): success when all are fresh, ``/fail``
+   with the reason when any is older than 5 min. That alert path survives core
    being down, and a stalled Gluster replica shows up as a stale peer file.
 
 Every blocking read runs in a thread with a timeout, and a read that is still stuck
@@ -27,7 +27,7 @@ Every blocking read runs in a thread with a timeout, and a read that is still st
 
 Environment::
 
-    TGXMON_NODE            node hostname ({{.Node.Hostname}}), mapped to tgx1/tgx2
+    TGXMON_NODE            node hostname ({{.Node.Hostname}}), mapped to tgx1/tgx2/strato1
     TGXMON_NODE_ALIASES    optional override, e.g. "h3068544=tgx1,h2973005=tgx2"
     TGXMON_AGENT_PATHS     statvfs targets: "rootfs=/hostfs/rootfs-probe,..."
     TGXMON_AGENT_HIDRIVE   backup dirs to list: "name=/hostfs/hidrive/docker/x,..."
@@ -98,16 +98,16 @@ def parse_pairs(text: str | None) -> dict[str, str]:
 
 
 def node_alias(hostname: str, aliases: dict[str, str] | None = None) -> str:
-    """Map a swarm node hostname (``h3068544.stratoserver.net``) to tgx1/tgx2."""
+    """Map a swarm node hostname (``h3068544.stratoserver.net``) to tgx1/tgx2/strato1."""
     short = hostname.strip().split(".")[0]
     if short in NODES:
         return short
     return (aliases or NODE_ALIASES).get(short, short)
 
 
-def peer_of(node: str) -> str | None:
-    others = [n for n in NODES if n != node]
-    return others[0] if len(others) == 1 else None
+def peers_of(node: str) -> list[str]:
+    """The other nodes, in ``NODES`` order; none for a node that has no alias."""
+    return [n for n in NODES if n != node] if node in NODES else []
 
 
 # ---------------------------------------------------------------------- parsers (pure)
@@ -442,21 +442,34 @@ class Agent:
         return out
 
     async def _peer(self) -> dict[str, Any]:
-        peer = peer_of(self.cfg.node)
-        if peer is None:
-            return {"node": None, "error": f"no peer known for {self.cfg.node}"}
-        ip = NODES[peer]
-        res = await asyncio.gather(*(tcp_probe(ip, p) for p in PEER_PORTS))
-        ports = {str(p): r for p, r in zip(PEER_PORTS, res, strict=True)}
-        failed = [p for p, r in ports.items() if not r["ok"]]
-        return {"node": peer, "ip": ip, "ports": ports, "all_ok": not failed, "failed": failed,
-                "checked_at": iso()}
+        """Every port on every other node. ``ports.<port>.ok`` is true only when that port
+        answers on all of them (``failed_on`` names the ones where it does not); per-node
+        detail is under ``nodes``; ``failed`` lists ``<node>:<port>``."""
+        peers = peers_of(self.cfg.node)
+        if not peers:
+            return {"peers": [], "error": f"no peers known for {self.cfg.node}"}
+
+        async def one(peer: str) -> dict[str, Any]:
+            res = await asyncio.gather(*(tcp_probe(NODES[peer], p) for p in PEER_PORTS))
+            return {str(p): r for p, r in zip(PEER_PORTS, res, strict=True)}
+
+        by_node = dict(zip(peers, await asyncio.gather(*(one(p) for p in peers)), strict=True))
+        ports = {}
+        for p in PEER_PORTS:
+            bad = [n for n in peers if not by_node[n][str(p)]["ok"]]
+            ports[str(p)] = {"ok": not bad, "failed_on": bad}
+        failed = [f"{n}:{p}" for n in peers for p in map(str, PEER_PORTS)
+                  if not by_node[n][p]["ok"]]
+        return {"peers": peers,
+                "nodes": {n: {"ip": NODES[n], "ports": by_node[n],
+                              "all_ok": all(r["ok"] for r in by_node[n].values())}
+                          for n in peers},
+                "ports": ports, "all_ok": not failed, "failed": failed, "checked_at": iso()}
 
     # ------------------------------------------------------------------ dead-man
     def heartbeats(self, now: float) -> dict[str, Any]:
         out = {"core": read_heartbeat(self.cfg.hb_dir, "core", now)}
-        peer = peer_of(self.cfg.node)
-        if peer:
+        for peer in peers_of(self.cfg.node):
             out[peer] = read_heartbeat(self.cfg.hb_dir, peer, now)
         return out
 
@@ -570,7 +583,7 @@ async def serve(cfg: AgentConfig) -> None:
 
 # ---------------------------------------------------------------------- core's side
 class AgentClient:
-    """Core's view of the agents: ``await signals()`` -> {"tgx1": {...}, "tgx2": {...}}.
+    """Core's view of the agents: ``await signals()`` -> {"tgx1": {...}, "tgx2": {...}, ...}.
 
     Resolves ``tasks.agent`` (one A record per running agent task on the shared overlay)
     and asks each for ``/signals``. A node with no answering agent gets

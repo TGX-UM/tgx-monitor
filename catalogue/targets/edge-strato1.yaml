@@ -1,0 +1,54 @@
+id: edge-strato1
+name: Web proxy on strato1
+group: Cluster
+class: infra
+criticality: medium
+owners: [egonw, marvinm2]
+depends_on: []
+public: true
+public_summary: The web proxy on the third node answers HTTPS and redirects plain HTTP.
+links: []
+notes: >-
+  The swarm's third node since 2026-12-01; Traefik runs there in global mode like on the
+  TGX nodes. No public name of the cluster points at it (only the legacy strato-1 domains
+  do), so this proxy is only seen by probes pinned to its IP, and anyone who connects to
+  that IP directly. File-provider edits do not reach it by themselves (no inotify over
+  GlusterFS), which traefik-parity-wp-release-strato1 and edge-virtuoso-login catch.
+checks:
+  - id: edge-strato1-https
+    kind: http
+    every: 5m
+    via: [strato1]
+    describe: The proxy on strato1 answers HTTPS for a routed name within a few seconds.
+    purpose: The web proxy on strato1 must route like the others, since any node may take over the sites.
+    request: {url: "https://platform.vhp4safety.nl/", follow: false, verify: false}
+    assert:
+      - {that: status, exists: true, label: "the proxy answered"}
+      - {that: status, ne: 404, warn: true, label: "the route is loaded (404 means the proxy lost its routers)"}
+      - {that: status, eq: 200, warn: true}
+      - {that: latency_ms, lt: 3000, warn: true}
+      - {that: latency_ms, lt: 15000}
+    inv_ids: [tr-per-node-parity]
+
+  - id: edge-strato1-http-redirect
+    kind: http
+    every: 15m
+    via: [strato1]
+    describe: Plain HTTP on strato1 is redirected permanently to HTTPS on the same name.
+    purpose: Makes old or typed http links still reach the secure sites when served from strato1.
+    request: {url: "http://platform.vhp4safety.nl/", follow: false}
+    assert:
+      - {that: status, in: [301, 308]}
+      - {that: headers.location, matches: '^https://platform\.vhp4safety\.nl/'}
+    inv_ids: [tr-http-redirect]
+
+  - id: edge-strato1-dashboard-auth
+    kind: security
+    every: 1h
+    via: [strato1]
+    describe: The proxy's admin dashboard on strato1 asks for a password and shows nothing without one.
+    purpose: The proxy's admin page shows how all sites are set up; it must not be open to the public.
+    timeout: 10s
+    request: {url: "http://{node_ip}:8080/dashboard/", expect_status: [401]}
+    assert:
+      - {that: exposed, eq: false}

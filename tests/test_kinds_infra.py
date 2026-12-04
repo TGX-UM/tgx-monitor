@@ -170,7 +170,7 @@ async def test_placement_and_pin_on_dead_node(swarm: FakeSwarm) -> None:
 
 
 async def test_local_images(swarm: FakeSwarm) -> None:
-    o = await observe("swarm", ctx_for(swarm), check="local_images")
+    o = await observe("swarm", ctx_for(swarm), check="local_images", nodes=["tgx1", "tgx2"])
     v = o.values
     assert v["local_only_services"] == ["robot"]
     assert v["local_only"] == ["robot (robot:1.4) built locally on tgx1"]
@@ -181,9 +181,15 @@ async def test_local_images(swarm: FakeSwarm) -> None:
     assert "cronjobs_aopwiki-snorql-reload (ghcr.io/tgx-um/cronjobs:latest)" in missing
 
 
+async def test_local_images_defaults_to_every_node(swarm: FakeSwarm) -> None:
+    """Without ``nodes`` all three nodes count; this fake swarm has no strato1 proxy."""
+    o = await observe("swarm", ctx_for(swarm), check="local_images")
+    assert o.unknown and "strato1" in o.unknown and o.error is None
+
+
 async def test_local_images_needs_both_proxies(swarm: FakeSwarm) -> None:
     swarm.down.add("tgx2")
-    o = await observe("swarm", ctx_for(swarm), check="local_images")
+    o = await observe("swarm", ctx_for(swarm), check="local_images", nodes=["tgx1", "tgx2"])
     assert o.unknown and "tgx2" in o.unknown and o.error is None
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import re
@@ -89,7 +90,10 @@ def test_node_alias_and_pairs() -> None:
     assert ag.node_alias("h3068544.stratoserver.net") == "tgx1"
     assert ag.node_alias("h2973005") == "tgx2"
     assert ag.node_alias("tgx2") == "tgx2"
-    assert ag.peer_of("tgx1") == "tgx2"
+    assert ag.node_alias("h2895364.stratoserver.net") == "strato1"
+    assert ag.peers_of("tgx1") == ["tgx2", "strato1"]
+    assert ag.peers_of("strato1") == ["tgx1", "tgx2"]
+    assert ag.peers_of("h9999999") == []
     assert ag.parse_pairs("rootfs=/a, brick=/b,/c/hidrive") == {
         "rootfs": "/a", "brick": "/b", "hidrive": "/c/hidrive"}
 
@@ -181,11 +185,16 @@ async def test_cycle_collects_everything_and_respects_startup_grace(
     assert snap["errors"] == {}
     assert snap["mdstat"]["degraded_arrays"] == ["md1"]
     assert snap["disk"]["rootfs"]["used_pct"] is not None
-    assert snap["peer"]["failed"] == ["24007"] and snap["peer"]["node"] == "tgx2"
+    assert snap["peer"]["peers"] == ["tgx2", "strato1"]
+    assert snap["peer"]["failed"] == ["tgx2:24007", "strato1:24007"]
+    assert snap["peer"]["ports"]["24007"] == {"ok": False, "failed_on": ["tgx2", "strato1"]}
+    assert snap["peer"]["ports"]["2377"] == {"ok": True, "failed_on": []}
+    assert snap["peer"]["nodes"]["strato1"]["all_ok"] is False
+    assert set(snap["heartbeats"]) == {"core", "tgx2", "strato1"}
     assert snap["root_status"]["present"] is False
     assert snap["hidrive"]["dash"]["count"] == 1
     assert (tmp_path / "hb" / "tgx1.json").exists()
-    # core and tgx2 have never written: a /fail is due, but not inside the grace period.
+    # core and the other nodes have never written: a /fail is due, but not in the grace period.
     assert snap["hc"]["state"] == "grace" and sent == []
 
     clock.t += ag.STARTUP_GRACE_S + 1
@@ -195,12 +204,19 @@ async def test_cycle_collects_everything_and_respects_startup_grace(
 
     ag.write_heartbeat(tmp_path / "hb", "core")
     ag.write_heartbeat(tmp_path / "hb", "tgx2")
+    clock.t = ag._epoch(ag.iso()) + 5
+    a.started = clock.t - ag.STARTUP_GRACE_S - 1
+    await a.cycle()  # strato1 still silent: the ping stays /fail and names it
+    assert sent[-1].url.path.endswith("/fail")
+    assert b"strato1 heartbeat missing" in sent[-1].content
+    n_before = len(sent)
+    ag.write_heartbeat(tmp_path / "hb", "strato1")
     clock.t = ag._epoch(ag.iso()) + 5  # back to real time so the fresh files count
     a.started = clock.t - ag.STARTUP_GRACE_S - 1
     await a.cycle()
     assert str(sent[-1].url) == "https://hc.invalid/abc"
     await a.cycle()  # unchanged and within a minute: no second ping
-    assert len(sent) == 2
+    assert len(sent) == n_before + 1
 
 
 async def test_dry_run_never_pings(tmp_path: Path, proc: Path) -> None:
@@ -257,7 +273,7 @@ async def test_agent_client_unresolvable() -> None:
         raise OSError("Name or service not known")
 
     out = await ag.AgentClient(resolve=boom).signals()
-    assert set(out) == {"tgx1", "tgx2"} and "cannot resolve" in out["tgx1"]["error"]
+    assert set(out) == {"tgx1", "tgx2", "strato1"} and "cannot resolve" in out["tgx1"]["error"]
 
 
 def test_cli_registers_agent() -> None:
@@ -273,9 +289,46 @@ def test_cli_registers_agent() -> None:
 SCRIPT = Path(__file__).resolve().parents[1] / "host" / "tgx-monitor-status.sh"
 
 FAKE_GLUSTER = """#!/bin/sh
-case "$1 $2" in
-  "volume list") echo swarm-data ;;
-  "volume heal") cat <<'EOF'
+case "$1 $2 $4" in
+  "volume list ") echo swarm-data ;;
+  "volume heal statistics") cat <<'EOF'
+Gathering count of entries to be healed on volume swarm-data has been successful
+
+Brick 81.169.246.233:/mnt/gluster-brick/swarm-data
+Number of entries: 3
+
+Brick 85.214.252.63:/mnt/gluster-brick/swarm-data
+Status: Transport endpoint is not connected
+Number of entries: -
+
+Brick 81.169.200.64:/mnt/gluster-brick/swarm-data
+Number of entries: 0
+EOF
+  ;;
+  "volume status clients")
+    n=$(cat "$FAKE_STATE/clients-calls" 2>/dev/null || echo 0)
+    echo $((n + 1)) >"$FAKE_STATE/clients-calls"
+    if [ "$n" = 0 ]; then echo "Another transaction is in progress for swarm-data." >&2; exit 1; fi
+    cat <<'EOF'
+Client connections for volume swarm-data
+----------------------------------------------
+Brick : 81.169.246.233:/mnt/gluster-brick/swarm-data
+Clients connected : 6
+Hostname                                               BytesRead    BytesWritten       OpVersion
+--------                                               ---------    ------------       ---------
+81.169.246.233:49147                                   1234         5678               110000
+----------------------------------------------
+Brick : 85.214.252.63:/mnt/gluster-brick/swarm-data
+Clients connected : 6
+Hostname                                               BytesRead    BytesWritten       OpVersion
+----------------------------------------------
+Brick : 81.169.200.64:/mnt/gluster-brick/swarm-data
+Clients connected : 4
+Hostname                                               BytesRead    BytesWritten       OpVersion
+----------------------------------------------
+EOF
+  ;;
+  "volume heal info") cat <<'EOF'
 Brick 81.169.246.233:/mnt/gluster-brick/swarm-data
 Status: Connected
 Total Number of entries: 3
@@ -291,7 +344,7 @@ Number of entries in split-brain: -
 Number of entries possibly healing: -
 EOF
   ;;
-  "peer status") sleep 5 ;;
+  "peer status ") sleep 5 ;;
 esac
 """
 
@@ -314,18 +367,40 @@ def test_status_script_dry_run(tmp_path: Path) -> None:
     mdstat = tmp_path / "mdstat"
     mdstat.write_text(MDSTAT_TGX1)
     out = tmp_path / "out" / "status.json"
+    now = dt.datetime.now(dt.UTC)
+    log = tmp_path / "mnt-gluster.log"
+    log.write_text("".join(
+        f"[{(now - dt.timedelta(minutes=m)):%Y-%m-%d %H:%M:%S}.123456 +0000] I "
+        f"[glusterfsd-mgmt.c:2803:mgmt_rpc_notify] 0-glusterfsd-mgmt: Exhausted all volfile "
+        f"servers\n" for m in (300, 40, 20, 2)) + "[2026-12-04 07:00:00.1 +0000] I [x] other\n")
+    (tmp_path / "state").mkdir()
     env = {"PATH": os.environ["PATH"], "STATUS_OUT": str(out), "STATUS_TEST_BIN": str(bin_),
            "MDSTAT": str(mdstat), "PROBE_TIMEOUT": "1", "LOCK_FILE": str(tmp_path / "lock"),
-           "HC_FILE": str(tmp_path / "hc")}
+           "HC_FILE": str(tmp_path / "hc"), "GLUSTER_MOUNT": str(tmp_path),
+           "GLUSTER_MOUNT_LOG": str(log), "FAKE_STATE": str(tmp_path / "state")}
     (tmp_path / "hc").write_text("https://hc.invalid/should-not-be-pinged\n")
     r = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True,
                        timeout=120)
     assert r.returncode == 0, r.stderr
     assert oct(out.stat().st_mode & 0o777) == "0o644"
     s = json.loads(out.read_text())
-    assert s["schema"] == 1 and s["generated_at"]
+    assert s["schema"] == 2 and s["generated_at"]
     g = s["gluster"]
     assert g["heal_pending"] == 3 and g["split_brain"] == 1 and g["bricks_down"] == 1
+    v = g["volumes"]["swarm-data"]
+    # heal-count: a brick that does not answer makes the total unknown, not zero.
+    assert v["heal_count_by_brick"]["81.169.246.233:/mnt/gluster-brick/swarm-data"] == 3
+    assert v["heal_count_by_brick"]["85.214.252.63:/mnt/gluster-brick/swarm-data"] is None
+    assert v["heal_count"] is None and g["heal_count"] is None
+    # clients: the first call hit the volume lock and was retried.
+    assert (tmp_path / "state" / "clients-calls").read_text().strip() == "2"
+    assert v["clients_by_brick"]["81.169.200.64:/mnt/gluster-brick/swarm-data"] == 4
+    assert g["clients_min"] == 4 and g["bricks_total"] == 3
+    gm = s["gluster_mount"]
+    assert gm["path"] == str(tmp_path) and gm["mounted"] is False and gm["log_present"]
+    # 30-minute window: the lines from 20 and 2 minutes ago, not those from 40 min or 5 h ago.
+    assert gm["exhausted_recent"] == 2
+    assert gm["exhausted_last_at"].startswith(f"{now - dt.timedelta(minutes=2):%Y-%m-%dT%H:%M}")
     assert any("gluster_peers: timed out" in e for e in s["errors"])
     assert s["md"]["md1"]["degraded"] and not s["md"]["md0"]["degraded"]
     assert s["md_degraded"] == ["md1"]

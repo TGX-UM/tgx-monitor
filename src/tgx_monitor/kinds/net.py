@@ -12,7 +12,7 @@ that breaks ACME for every new name. Each of those was seen on the estate.
     host   (required) the name sent as SNI and verified against
     port   443
 
-It connects through public DNS, or to the node IP for ``via: tgx1|tgx2``. A verifying
+It connects through public DNS, or to the node IP for ``via: tgx1|tgx2|strato1``. A verifying
 handshake runs first; when it fails only on the certificate, a second, non-verifying
 handshake fetches the leaf so issuer and expiry are still reported. Values: ``verified
 verify_error issuer_cn issuer_o subject_cn san not_before not_after days_left
@@ -29,7 +29,7 @@ is an error: the endpoint does not speak TLS.
 
 Values: ``answers`` (sorted strings, trailing dots stripped), ``first``, ``rcode``,
 ``nxdomain``, ``ad`` (DNSSEC-validated flag from the resolver), ``per_resolver``
-``{ip: answers}``, ``consistent``, ``node`` (A only: tgx1 | tgx2 | other | none),
+``{ip: answers}``, ``consistent``, ``node`` (A only: tgx1 | tgx2 | strato1 | other | none),
 ``cname_chain``, ``canonical_name`` and, with a wildcard probe, ``wildcard_zone``,
 ``wildcard_answers``, ``wildcard``. NXDOMAIN is a value, not an error: a dangling or
 deleted record is something to assert on. A resolver timeout or SERVFAIL says nothing
@@ -58,7 +58,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.x509.oid import NameOID
 
 from ..catalogue import Check
-from ..http import NODES
+from ..http import NODE_VIAS, NODES
 from ..model import Call, Observation
 from .base import Context, Kind, register
 
@@ -150,7 +150,7 @@ def _chain_names(chain: list[bytes]) -> list[str]:
 class TlsKind(Kind):
     name = "tls"
     required = ("host",)
-    vias = ("public", "tgx1", "tgx2")
+    vias = ("public", *NODE_VIAS)
 
     async def observe(self, check: Check, via: str, ctx: Context) -> Observation:
         host = str(check.request["host"])

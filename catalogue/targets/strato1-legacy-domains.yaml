@@ -9,37 +9,39 @@ public: false
 public_summary: Older department domains hosted on a legacy server, tracked so their registrations are not lost.
 links: []
 notes: >-
-  The web server on the legacy host is down; the sites are tracked, not alerted on.
+  The old web server on the legacy host is gone. Since strato-1 joined the swarm
+  (2026-12-01) its Traefik answers on 443 for these names with a 404 (no route): the
+  sites are tracked, not alerted on.
   The registrations do alert (low), because enanomapper.org carries the ontology PURLs.
 checks:
   - id: enanomapper-org-web
     kind: security
     every: 1d
-    describe: Records whether https://enanomapper.org/ answers again (known state is that nothing answers).
+    describe: Records whether https://enanomapper.org/ serves a site again (known state is strato-1's proxy without a route for it).
     purpose: Records whether this old site starts answering again.
     request: {url: "https://enanomapper.org/", expect_status: [200, 301, 302]}
     assert:
-      - {that: reachable, eq: false, label: "known state: the legacy web server is down"}
+      - {that: status, eq: 404, label: "known state: strato-1's proxy answers 404, no route for this name"}
     inv_ids: [strato1-domains-http]
 
   - id: dbnp-org-web
     kind: security
     every: 1d
-    describe: Records whether https://dbnp.org/ answers again (known state is that nothing answers).
+    describe: Records whether https://dbnp.org/ serves a site again (known state is strato-1's proxy without a route for it).
     purpose: Records whether this old site starts answering again.
     request: {url: "https://dbnp.org/", expect_status: [200, 301, 302]}
     assert:
-      - {that: reachable, eq: false, label: "known state: the legacy web server is down"}
+      - {that: status, eq: 404, label: "known state: strato-1's proxy answers 404, no route for this name"}
     inv_ids: [strato1-domains-http]
 
   - id: wikipathways-com-web
     kind: security
     every: 1d
-    describe: Records whether https://wikipathways.com/ answers again (known state is that nothing answers).
+    describe: Records whether https://wikipathways.com/ serves a site again (known state is strato-1's proxy without a route for it).
     purpose: Records whether this old site starts answering again.
     request: {url: "https://wikipathways.com/", expect_status: [200, 301, 302]}
     assert:
-      - {that: reachable, eq: false, label: "known state: the legacy web server is down"}
+      - {that: status, eq: 404, label: "known state: strato-1's proxy answers 404, no route for this name"}
     inv_ids: [strato1-domains-http]
 
   - id: enanomapper-org-expiry

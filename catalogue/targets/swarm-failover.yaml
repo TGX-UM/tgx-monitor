@@ -7,7 +7,7 @@ owners: [marvinm2, egonw]
 depends_on: [swarm]
 maintenance: [docker-prune]
 public: false
-public_summary: Services can move to the other node when one node fails.
+public_summary: Services can move to another node when one node fails.
 links: []
 notes: >-
   A service pinned to one node, or whose image exists on one node only and cannot be
@@ -51,7 +51,7 @@ checks:
     assert:
       - {that: reachable, eq: true}
       - {that: digest, exists: true}
-      - {that: missing_on_nodes, len_eq: 0, warn: true, label: "present on both nodes (only known inside the cluster)"}
+      - {that: missing_on_nodes, len_eq: 0, warn: true, label: "present on every node (only known inside the cluster)"}
     inv_ids: [pl-registry-resolvable]
 
   - id: swarm-image-cronjob

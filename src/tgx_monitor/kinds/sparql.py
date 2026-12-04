@@ -30,6 +30,7 @@ import re
 from typing import Any
 
 from ..catalogue import Check
+from ..http import NODE_VIAS
 from ..model import Observation
 from .base import Context, Kind, register
 
@@ -60,7 +61,7 @@ def _value(cell: dict[str, Any]) -> Any:
 class SparqlKind(Kind):
     name = "sparql"
     required = ("endpoint",)
-    vias = ("public", "tgx1", "tgx2", "core")
+    vias = ("public", *NODE_VIAS, "core")
 
     @classmethod
     def validate_request(cls, request: dict[str, Any], via: list[str]) -> list[str]:

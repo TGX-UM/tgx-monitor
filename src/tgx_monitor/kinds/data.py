@@ -45,7 +45,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from .. import assertions as A
 from ..catalogue import Check
-from ..http import NODES, USER_AGENT, Fetched
+from ..http import NODE_VIAS, NODES, USER_AGENT, Fetched
 from ..model import Call, Observation
 from ..redact import redact_text
 from .base import Context, Kind, register
@@ -342,7 +342,7 @@ class InvariantKind(_SourceKind):
 
     name = "invariant"
     required = ("left", "right")
-    vias = ("public", "tgx1", "tgx2", "core")
+    vias = ("public", *NODE_VIAS, "core")
 
     async def observe(self, check: Check, via: str, ctx: Context) -> Observation:
         r = check.request
@@ -376,7 +376,7 @@ class CompareKind(_SourceKind):
 
     name = "compare"
     required = ("left", "right")
-    vias = ("public", "tgx1", "tgx2", "core")
+    vias = ("public", *NODE_VIAS, "core")
 
     async def observe(self, check: Check, via: str, ctx: Context) -> Observation:
         r = check.request
@@ -510,7 +510,7 @@ class RoundtripKind(Kind):
 
     name = "roundtrip"
     required = ("steps",)
-    vias = ("public", "tgx1", "tgx2", "core")
+    vias = ("public", *NODE_VIAS, "core")
 
     @classmethod
     def validate_request(cls, request: dict[str, Any], via: list[str]) -> list[str]:
@@ -673,7 +673,7 @@ class ShinyKind(Kind):
 
     name = "shiny"
     required = ("url",)
-    vias = ("public", "tgx1", "tgx2")
+    vias = ("public", *NODE_VIAS)
 
     async def observe(self, check: Check, via: str, ctx: Context) -> Observation:
         r = check.request

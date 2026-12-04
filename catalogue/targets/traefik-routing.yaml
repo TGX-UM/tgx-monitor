@@ -4,7 +4,7 @@ group: Cluster
 class: infra
 criticality: high
 owners: [egonw, marvinm2]
-depends_on: [edge-tgx1, edge-tgx2]
+depends_on: [edge-tgx1, edge-tgx2, edge-strato1]
 maintenance: [wp-switch]
 public: false
 public_summary: Both nodes' web proxies run and route every name to the same data.
@@ -21,11 +21,11 @@ checks:
     kind: swarm
     every: 5m
     via: [core]
-    describe: The proxy runs on both nodes.
-    purpose: The web proxy must run on both servers so the sites can move if one fails.
+    describe: The proxy runs on all three nodes.
+    purpose: The web proxy must run on every server so the sites can move if one fails.
     request: {check: replicas, services: [traefik]}
     assert:
-      - {that: by.traefik.running, eq: 2, label: "two proxy tasks running"}
+      - {that: by.traefik.running, eq: 3, label: "three proxy tasks running (global: one per node)"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [tr-global]
 
@@ -41,6 +41,20 @@ checks:
     assert:
       - {that: equal, eq: true, label: "same release on tgx1 and tgx2"}
       - {that: left, matches: '^\d{8}$', label: "a release date was read"}
+    inv_ids: [tr-file-provider-parity]
+
+  - id: traefik-parity-wp-release-strato1
+    kind: compare
+    every: 1h
+    describe: The proxy on strato1 routes the WikiPathways endpoint to a store serving the same release as tgx1.
+    purpose: A proxy that kept an old route would serve stale WikiPathways data to anyone it answers.
+    request:
+      endpoint: "https://sparql.wikipathways.org/sparql"
+      left: {sparql: {file: q/ops-infra/wp-release-dataset.rq, value: d}, via: tgx1, extract: '(\d{8})'}
+      right: {sparql: {file: q/ops-infra/wp-release-dataset.rq, value: d}, via: strato1, extract: '(\d{8})'}
+    assert:
+      - {that: equal, eq: true, label: "same release on tgx1 and strato1"}
+      - {that: right, matches: '^\d{8}$', label: "strato1 answered with a release date"}
     inv_ids: [tr-file-provider-parity]
 
   - id: traefik-parity-wp-void

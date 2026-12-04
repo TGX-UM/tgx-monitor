@@ -58,12 +58,13 @@ checks:
     kind: registry
     every: 1h
     via: [core]
-    describe: The pinned UI image can be pulled from the registry, and both nodes have it.
-    purpose: If the server running the editor fails, the other one needs a copy of it to take over.
-    request: {image: "ghcr.io/wikipathways/snorql-ui:1.5.1"}
+    describe: The pinned UI image can be pulled from the registry; shows which nodes already hold it.
+    purpose: If the server running the editor fails, another one must be able to get the image to take over.
+    request: {image: "ghcr.io/wikipathways/snorql-ui:1.8.0"}
     assert:
       - {that: reachable, eq: true}
-      - {that: missing_on_nodes, len_eq: 0}
+      - {that: digest, exists: true}
+      - {that: missing_on_nodes, len_eq: 0, warn: true, label: "already on every node (public image: a node without it pulls it)"}
     inv_ids: [snorql-image-drift]
 
   - id: snorql-image-drift

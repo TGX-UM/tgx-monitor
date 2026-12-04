@@ -1,0 +1,102 @@
+id: node-strato1
+name: Host strato1
+group: Cluster
+class: infra
+criticality: high
+owners: [egonw, marvinm2]
+depends_on: []
+public: false
+public_summary: The strato1 server's disks, memory and load are healthy.
+links: []
+notes: >-
+  strato-1 (h2895364): 8 threads, 31 GB, two SSDs in RAID1 (md0, md1), Ubuntu 26.04. Third
+  GlusterFS brick since 2026-11-30 and third swarm manager since 2026-12-01; its brick lives
+  on the root filesystem, so rootfs and brick are the same disk. RAID, memory, load and boot
+  time come from /proc through the unprivileged agent on the node. NTP, pending reboots,
+  daemon state and disk health need root and come from the status file that a root cron
+  writes every 5 minutes (host/README.md); until it is installed the root-status check
+  fails on "present". After a reboot strato-1 has come up without its Gluster mount and Docker
+  (boot order, 2026-12-03): then its agent is gone too, which swarm-agents and the
+  healthchecks agent-strato1 ping report.
+checks:
+  - id: node-strato1-raid
+    kind: host
+    every: 5m
+    via: ["agent:strato1"]
+    describe: Every software RAID array on strato1 has all its disks.
+    purpose: strato1's system disks are mirrored; with one disk gone, the next disk failure takes the server down.
+    request: {signal: mdstat}
+    assert:
+      - {that: degraded_count, eq: 0, label: "no degraded md array"}
+      - {that: array_count, gte: 2, label: "both arrays seen (md0, md1)"}
+    inv_ids: [host-raid]
+
+  - id: node-strato1-disk
+    kind: host
+    every: 5m
+    via: ["agent:strato1"]
+    describe: The root filesystem and the Gluster brick on strato1 have space and inodes to spare.
+    purpose: A full disk stops databases and uploads on strato1 from writing anything.
+    request: {signal: disk}
+    assert:
+      - {that: disk.rootfs.used_pct, lt: 80, warn: true}
+      - {that: disk.rootfs.used_pct, lt: 90}
+      - {that: disk.brick.used_pct, lt: 80, warn: true}
+      - {that: disk.brick.used_pct, lt: 90}
+      - {that: disk.rootfs.inodes_used_pct, lt: 80}
+      - {that: disk.brick.inodes_used_pct, lt: 80}
+    inv_ids: [host-disk, gl-usage]
+
+  - id: node-strato1-memory
+    kind: host
+    every: 5m
+    via: ["agent:strato1"]
+    describe: "strato1 has at least 4 GB of memory available and swap is not exhausted."
+    purpose: When memory runs out, the server kills services to survive, which looks like random outages.
+    request: {signal: memory}
+    assert:
+      - {that: mem.available_gb, gte: 4}
+      - {that: mem.swap_free_pct, gte: 25, warn: true}
+      - {that: mem.swap_free_pct, gte: 10}
+    inv_ids: [host-memory-swap]
+
+  - id: node-strato1-load
+    kind: host
+    every: 5m
+    via: ["agent:strato1"]
+    describe: The 15-minute load on strato1 stays within what its CPUs can carry.
+    purpose: A server that is overloaded makes every service on it slow.
+    request: {signal: load}
+    assert:
+      - {that: load.per_cpu15, lt: 1.5, warn: true}
+      - {that: load.per_cpu15, lt: 3}
+    inv_ids: [host-load]
+
+  - id: node-strato1-boot
+    kind: host
+    every: 5m
+    via: ["agent:strato1"]
+    describe: "strato1 has not rebooted in the last hour."
+    purpose: An unplanned restart briefly takes down everything on strato1 and should be looked into.
+    request: {signal: boot}
+    assert:
+      - {that: boot.uptime_h, gt: 1, label: "up for more than an hour (an unexpected reboot stays red for an hour)"}
+    inv_ids: [host-unexpected-reboot]
+
+  - id: node-strato1-root-status
+    kind: host
+    every: 5m
+    via: ["agent:strato1"]
+    describe: The root status file for strato1 is fresh and shows the clock in sync, Docker running and systemd responsive.
+    purpose: Catches problems only an administrator can see, like a wrong clock or a stuck Docker on strato1.
+    request: {signal: root_status}
+    assert:
+      - {that: present, eq: true, label: "the root cron writes its status file"}
+      - {that: age_h, lt: 0.25}
+      - {that: dockerd, eq: active}
+      - {that: systemd.responsive, eq: true, label: "systemd answers (it hung on 2026-11-02)"}
+      - {that: ntp.synchronized, eq: true}
+      - {that: md_degraded, len_eq: 0}
+      - {that: reboot_required, eq: false, warn: true, label: "no kernel reboot pending"}
+      - {that: errors, len_eq: 0, warn: true}
+    inv_ids: [host-ntp, host-reboot-required]
