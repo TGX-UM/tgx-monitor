@@ -28,7 +28,6 @@ checks:
         - toxtempass_*
         - traefik
         - cronjobs_scheduler
-        - "icinga_*"
         - "aopwiki-snorql_*"
         - "aopwiki-dashboard_*"
         - "aopdb_*"

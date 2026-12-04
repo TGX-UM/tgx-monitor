@@ -161,17 +161,6 @@ checks:
       - {that: consistent, eq: true, warn: true}
     inv_ids: [dns-a-to-tgx1]
 
-  - id: dns-icinga
-    kind: dns
-    every: 1h
-    describe: icinga.cloud.vhp4safety.nl resolves to tgx1 through two public resolvers, and they agree.
-    purpose: If icinga.cloud.vhp4safety.nl stops pointing at our servers, nobody can reach that service.
-    request: {name: icinga.cloud.vhp4safety.nl, resolvers: [1.1.1.1, 9.9.9.9]}
-    assert:
-      - {that: node, eq: tgx1}
-      - {that: consistent, eq: true, warn: true}
-    inv_ids: [dns-a-to-tgx1]
-
   - id: dns-ontoportal-data
     kind: dns
     every: 1h
