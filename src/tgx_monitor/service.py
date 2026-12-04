@@ -47,6 +47,8 @@ log = logging.getLogger("tgx_monitor.service")
 
 # core-cycle reports failure after this long without a single check result.
 RESULTS_QUIET_S = 900.0
+# The nightly backup does not start in core's first minutes (see _start_nightly).
+NIGHTLY_GRACE_S = 900.0
 
 
 def env(name: str, default: str = "") -> str:
@@ -115,6 +117,8 @@ class Service:
                                    max_concurrency=int(env("TGXMON_CONCURRENCY", "20")))
         tmp = env("TGXMON_TMP")
         self.scratch_dir = Path(tmp) if tmp else None
+        mbps = float(env("TGXMON_BACKUP_COPY_MBPS", "4"))
+        self.backup_copy_rate = mbps * (1 << 20) if mbps > 0 else None
         self._last: dict[str, float] = {}
         self._tick_written = 0.0
         self._nightly_task: asyncio.Task[None] | None = None
@@ -150,7 +154,7 @@ class Service:
             ("jobruns", 60, self._record_job_runs),
             ("snapshot", 60, self._snapshot),
             ("reconcile", 300, self._reconcile),
-            ("nightly", 3600, self._start_nightly),
+            ("nightly", 600, self._start_nightly),
             ("hc-cycle", 120, self._hc_cycle),
         ]
         # Hooks that only read the store and write files run in a worker thread: on the
@@ -244,6 +248,10 @@ class Service:
         other hook and the scheduler, which awaits the hooks between dispatch rounds."""
         if self._nightly_task is not None and not self._nightly_task.done():
             return
+        # Not in core's first minutes: a backup that is due (core was down at night)
+        # would start at boot, on top of every probe being due at once (2026-12-04).
+        if time.monotonic() - self._started_mono < NIGHTLY_GRACE_S:
+            return
         self._nightly_task = asyncio.create_task(self._nightly(), name="nightly")
         self._nightly_task.add_done_callback(_log_task_error)
 
@@ -267,7 +275,8 @@ class Service:
         started = time.monotonic()
         try:
             manifest = await asyncio.to_thread(backup, self.store, self.backup_dir,
-                                               now=now, scratch=self.scratch_dir)
+                                               now=now, scratch=self.scratch_dir,
+                                               copy_rate=self.backup_copy_rate)
         except Exception as exc:
             await self._hc_ping("monitor-backup", "fail", f"{type(exc).__name__}: {exc}")
             raise

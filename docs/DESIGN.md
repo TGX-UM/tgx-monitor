@@ -360,8 +360,12 @@ Rollups and deletes run nightly, then `incremental_vacuum`. Measured: about 45 M
 1. Nightly online backup (`sqlite3` backup API) to `data/backups/monitor-<date>.db` with
    a manifest (row counts, sha256, `integrity_check`); 14 kept. Core takes the snapshot in
    `TGXMON_TMP` on local disk (the only step that holds the store lock, ~1.5 s for 900 MB),
-   checks it there and then copies it to Gluster (~80 s), all in a worker thread and its
-   own task, so the scheduler never waits on it. The CLI
+   checks it there and then copies it to Gluster, all in a worker thread and its
+   own task, so the scheduler never waits on it. The copy is paced
+   (`TGXMON_BACKUP_COPY_MBPS`, default 4 MiB/s, fsync per 4 MiB chunk, ~7 min for 1.6 GB):
+   unpaced, it slowed every other write on the volume ~70x and starved core's own commits
+   (2026-12-04). It does not start in core's first 15 minutes, so an overdue backup does not
+   pile onto the startup burst. The CLI
    `tgx-monitor backup` opens the live file read-only, so a manual backup is never a
    second writer.
 2. A root job in `TGX-UM/cronjobs` copies the newest to `/mnt/hidrive/docker/tgx-monitor/`

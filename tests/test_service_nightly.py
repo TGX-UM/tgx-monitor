@@ -36,8 +36,9 @@ def core(tmp_path, hc: Hc | None) -> S.Service:
     s.backup_dir = tmp_path / "data" / "backups"
     s.scratch_dir = tmp_path / "scratch"
     s.channels = {"hc": hc} if hc else {}
+    s.backup_copy_rate = None
     s._nightly_task = None
-    s._started_mono = time.monotonic()
+    s._started_mono = time.monotonic() - S.NIGHTLY_GRACE_S - 1
     s._last_result_mono = None
     return s
 
@@ -77,8 +78,24 @@ async def test_nightly_runs_as_its_own_task(tmp_path, monkeypatch):
     assert s.store.get_meta("nightly_done") == "2026-11-23"
 
 
+async def test_nightly_waits_out_the_first_minutes_after_a_start(tmp_path, monkeypatch):
+    """2026-12-04: core came back after two days down, the overdue backup started at
+    boot together with every probe, and the health check killed core before the day was
+    marked done, so the next start did the same."""
+    monkeypatch.setattr(S, "utcnow", lambda: AT)
+    s = core(tmp_path, Hc())
+    s._started_mono = time.monotonic()
+    s._start_nightly()
+    assert s._nightly_task is None
+    s._started_mono = time.monotonic() - S.NIGHTLY_GRACE_S - 1
+    s._start_nightly()
+    await s._nightly_task
+    assert s.store.get_meta("nightly_done") == "2026-11-23"
+
+
 def test_results_quiet(tmp_path):
     s = core(tmp_path, None)
+    s._started_mono = time.monotonic()
     assert s._results_quiet_s(limit=60) is None  # just started
     s._started_mono = time.monotonic() - 120
     assert s._results_quiet_s(limit=60) >= 120  # nothing yet after two minutes

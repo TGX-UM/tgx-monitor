@@ -21,6 +21,7 @@ import json
 import os
 import sqlite3
 import threading
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -256,13 +257,15 @@ class Store:
             self._db.execute("PRAGMA incremental_vacuum").fetchall()
         return stats
 
-    def backup_to(self, dest: Path, scratch: Path | None = None) -> dict[str, Any]:
+    def backup_to(self, dest: Path, scratch: Path | None = None,
+                  copy_rate: float | None = None) -> dict[str, Any]:
         """Online backup (sqlite3 backup API) plus a manifest of what was copied.
 
         With ``scratch`` (a directory on local disk) the snapshot is taken there, which is
         the only part that holds the store lock, and checked there; only then is it copied
         to ``dest``. On GlusterFS writing 900 MB takes about 80 s against 1.5 s on local
         disk (2026-11-23), and every thread and the event loop wait for the lock meanwhile.
+        ``copy_rate`` (bytes/s) paces that copy, see :func:`copy_paced`.
         """
         dest.parent.mkdir(parents=True, exist_ok=True)
         part = dest.with_suffix(dest.suffix + ".part")
@@ -280,16 +283,37 @@ class Store:
                       for t in ("results", "incidents", "job_runs", "rollup_daily")}
             chk.close()
             if stage != part:
-                with stage.open("rb") as fi, part.open("wb") as fo:
-                    while chunk := fi.read(1 << 20):
-                        fo.write(chunk)
-                    fo.flush()
-                    os.fsync(fo.fileno())
+                copy_paced(stage, part, copy_rate)
             part.replace(dest)
         finally:
             if stage != part:
                 stage.unlink(missing_ok=True)
         return {"file": dest.name, "integrity": integrity, "counts": counts, "at": iso()}
+
+
+def copy_paced(src: Path, dst: Path, rate: float | None = None,
+               chunk: int = 4 << 20) -> None:
+    """Copy ``src`` to ``dst`` in chunks, each written through with fsync, and with
+    ``rate`` (bytes/s) no faster than that.
+
+    On the replica-3 GlusterFS volume an unpaced stream runs at ~11 MB/s and, while it
+    runs, a 4 KB write with fsync anywhere on the volume takes ~1.1 s instead of ~15 ms
+    (measured on tgx1, 2026-12-04). Core's own SQLite commits run on the event loop, so
+    copying the 1.6 GB backup starved /livez for minutes and the health check killed
+    core twice. Paced at 4 MB/s in fsynced chunks the same small write took 15-45 ms.
+    """
+    started = time.monotonic()
+    done = 0
+    with src.open("rb") as fi, dst.open("wb") as fo:
+        while data := fi.read(chunk):
+            fo.write(data)
+            fo.flush()
+            os.fsync(fo.fileno())
+            done += len(data)
+            if rate:
+                ahead = done / rate - (time.monotonic() - started)
+                if ahead > 0:
+                    time.sleep(ahead)
 
 
 class _Tx:

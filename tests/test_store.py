@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
+import time
 
 import pytest
 
@@ -200,6 +201,19 @@ def test_backup_to_via_local_scratch(store, tmp_path):
     m = B.backup(store, tmp_path / "gluster", now=NOW, scratch=scratch)
     assert m["ok"] and m["sha256"] == B.sha256(tmp_path / "gluster" / m["file"])
     assert m["schema_version"] == "1"
+
+
+def test_copy_paced_keeps_to_its_rate(tmp_path):
+    from tgx_monitor.store import copy_paced
+
+    src, dst = tmp_path / "src.bin", tmp_path / "dst.bin"
+    src.write_bytes(bytes(range(256)) * 1200)  # 300 KiB
+    started = time.monotonic()
+    copy_paced(src, dst, rate=1 << 20, chunk=100 << 10)  # 1 MiB/s, 3 chunks
+    assert time.monotonic() - started >= 0.25
+    assert dst.read_bytes() == src.read_bytes()
+    copy_paced(src, tmp_path / "fast.bin")  # no rate: as fast as the disk
+    assert (tmp_path / "fast.bin").read_bytes() == src.read_bytes()
 
 
 # ---------------------------------------------------------------- backup.py
