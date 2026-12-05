@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -27,6 +28,8 @@ from pathlib import Path
 from typing import Any
 
 from .model import Result, iso, utcnow
+
+log = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 1
 
@@ -317,19 +320,49 @@ def copy_paced(src: Path, dst: Path, rate: float | None = None,
 
 
 class _Tx:
+    """BEGIN IMMEDIATE ... COMMIT under the store lock.
+
+    Both ends can fail with "database is locked" once the busy timeout runs out (another
+    process reading the file, 2026-12-05). Neither may leave anything behind: a failed
+    BEGIN must release the lock (``__exit__`` does not run when ``__enter__`` raises, and
+    worker threads would then wait on it forever), and a failed COMMIT leaves SQLite's
+    transaction open, so it is rolled back; otherwise every later BEGIN fails with
+    "cannot start a transaction within a transaction".
+    """
+
     def __init__(self, store: Store) -> None:
         self.store = store
 
     def __enter__(self) -> sqlite3.Connection:
         self.store._lock.acquire()
-        self.store._db.execute("BEGIN IMMEDIATE")
+        try:
+            self.store._db.execute("BEGIN IMMEDIATE")
+        except BaseException:
+            self.store._lock.release()
+            raise
         return self.store._db
 
     def __exit__(self, exc_type: Any, *exc: Any) -> None:
+        db = self.store._db
         try:
-            self.store._db.execute("ROLLBACK" if exc_type else "COMMIT")
+            if exc_type is None:
+                try:
+                    db.execute("COMMIT")
+                except BaseException:
+                    self._rollback()
+                    raise
+            else:
+                self._rollback()
         finally:
             self.store._lock.release()
+
+    def _rollback(self) -> None:
+        db = self.store._db
+        if db.in_transaction:  # some errors already ended it; ROLLBACK would then raise
+            try:
+                db.execute("ROLLBACK")
+            except sqlite3.Error:
+                log.warning("rollback after a failed transaction failed", exc_info=True)
 
 
 def _slots(obj: Any) -> dict[str, Any]:

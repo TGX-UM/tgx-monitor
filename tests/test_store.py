@@ -152,6 +152,51 @@ def test_rollup_and_prune(store):
     assert store.one("SELECT n FROM rollup_daily WHERE day='2026-11-11'")["n"] == 4
 
 
+def test_failed_commit_leaves_no_open_transaction(store):
+    # 2026-12-05: a long read from another process held the file; COMMIT ran out of busy
+    # time, the transaction stayed open, and every later write failed with "cannot start
+    # a transaction within a transaction" until core was restarted.
+    store._db.execute("PRAGMA busy_timeout=50")
+    reader = sqlite3.connect(store.path, isolation_level=None)
+    reader.execute("BEGIN")
+    reader.execute("SELECT * FROM audit").fetchall()  # SHARED lock: COMMIT cannot finish
+    with pytest.raises(sqlite3.OperationalError, match="locked"), store.transaction() as db:
+        db.execute("INSERT INTO audit(ts,who,action) VALUES('t','me','lost')")
+    assert not store._db.in_transaction
+    reader.execute("ROLLBACK")
+    reader.close()
+    store.audit("marvinm2", "silence", "aopwiki-sparql")
+    assert [r["action"] for r in store.query("SELECT action FROM audit")] == ["silence"]
+
+
+def test_failed_begin_releases_the_store_lock(store):
+    # __exit__ does not run when __enter__ raises: the lock must be released there, or
+    # the worker threads (snapshot, backup) wait on it forever.
+    import threading
+
+    store._db.execute("PRAGMA busy_timeout=50")
+    writer = sqlite3.connect(store.path, isolation_level=None)
+    writer.execute("BEGIN IMMEDIATE")
+    with pytest.raises(sqlite3.OperationalError, match="locked"), store.transaction():
+        pass
+    writer.execute("ROLLBACK")
+    writer.close()
+    got = []
+
+    def other_thread() -> None:  # an RLock can only be released by the thread holding it
+        ok = store._lock.acquire(timeout=2)
+        got.append(ok)
+        if ok:
+            store._lock.release()
+
+    t = threading.Thread(target=other_thread)
+    t.start()
+    t.join()
+    assert got == [True]
+    with store.transaction() as db:
+        db.execute("INSERT INTO audit(ts,who,action) VALUES('t','me','ok')")
+
+
 def test_prune_returns_space_to_the_file(store):
     old = (NOW - dt.timedelta(days=200)).isoformat()
     with store.transaction() as db:  # one transaction: synchronous=FULL makes each slow
