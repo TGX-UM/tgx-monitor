@@ -144,9 +144,12 @@ checks:
     describe: The monthly collection workflow succeeded this month.
     purpose: This job gathers each month's release; if it fails, there is no new release.
     request: {repo: wikipathways/wikipathways-data-release, workflow: monthly_collection.yml}
+    # The last run failing is amber only: on 2026-12-10 GitHub started the 02:30 schedule
+    # 14.5 h late, after a manual run had made the release, and that late run failed on the
+    # files already being there. Whether this month has a release is the success age.
     assert:
       - {that: state, eq: active}
-      - {that: completed_conclusion, eq: success}
+      - {that: completed_conclusion, eq: success, warn: true, label: "the last completed run succeeded"}
       - {that: last_success_at, max_age: {warn: 31.5d, crit: 33d}}
     inv_ids: [wp-release-workflows]
 

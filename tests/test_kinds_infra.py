@@ -307,6 +307,38 @@ async def test_job_run_ran(swarm: FakeSwarm, store: Store) -> None:
     assert v["last_run"]["task_id"] == "tok2" and v["last_run_age_h"] == 78.0
 
 
+async def test_job_run_markers_follow_a_successful_rerun(swarm: FakeSwarm, store: Store) -> None:
+    """2026-12-07: the Monday corpora run found Reactome down (521); a manual rerun on the
+    9th found it current. The markers come from the rerun; ``ran`` still from the slot."""
+    swarm.tasks = reload_tasks() + [
+        task("tre", "sc", "complete", "2026-11-09T10:00:09Z", exit_code=0,
+             created="2026-11-09T10:00:00Z"),
+        task("tfail", "sc", "failed", "2026-11-08T12:00:09Z", exit_code=1,
+             created="2026-11-08T12:00:00Z"),
+    ]
+    swarm.logs["tok2"] = frame("upstream unavailable\n")
+    swarm.logs["tre"] = frame("340667 triples\n")
+    swarm.logs["tfail"] = frame("1 triples\n")
+    await record_job_runs(store, swarm.api())
+    o = await observe("job_run", ctx_for(swarm, store), service="cronjobs_aopwiki-snorql-reload",
+                      marker_re=r"(\d+) triples")
+    v = o.values
+    assert v["ran"] is True and v["run"]["task_id"] == "tok2"
+    assert v["marker_found"] is True and v["marker"] == "340667"
+
+
+async def test_job_run_markers_ignore_a_failed_rerun(swarm: FakeSwarm, store: Store) -> None:
+    swarm.tasks = reload_tasks() + [
+        task("tfail", "sc", "failed", "2026-11-09T12:00:09Z", exit_code=1,
+             created="2026-11-09T12:00:00Z")]
+    swarm.logs["tok2"] = frame("340667 triples\n")
+    swarm.logs["tfail"] = frame("1 triples\n")
+    await record_job_runs(store, swarm.api())
+    o = await observe("job_run", ctx_for(swarm, store), service="cronjobs_aopwiki-snorql-reload",
+                      marker_re=r"(\d+) triples")
+    assert o.values["marker"] == "340667"
+
+
 async def test_job_run_missed_slot(swarm: FakeSwarm, store: Store) -> None:
     swarm.tasks = [t for t in reload_tasks() if t["ID"] != "tok2"]
     store.set_meta("job_recorder_started", "2026-10-01T00:00:00+00:00")  # recording all along

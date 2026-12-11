@@ -22,7 +22,7 @@ checks:
     purpose: Catches an organism that is listed as available but not actually served, or the other way round.
     request:
       left: {http_list: {url: "https://webservice.bridgedb.org/contents", re: '^[^\t\n]*\t([^\t\r\n]+)', pick: all}}
-      right: {http_list: {url: "https://data.bridgedb.org/gene.json", re: '"species":\s*"(?!Fusarium graminearum")([^"]+)"[^}]*"WS"', pick: all}}
+      right: {http_list: {url: "https://data.bridgedb.org/gene.json", re: '"species"\s*:\s*"(?!Fusarium graminearum")([^"]+)"[^}]*"WS"', pick: all}}
     assert:
       - {that: equal, eq: true, label: "served organisms == WS-tested catalogue species"}
       - {that: left, len_gte: 33}

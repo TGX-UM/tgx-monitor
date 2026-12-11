@@ -32,10 +32,10 @@ checks:
       - {that: body, matches: '(?s)(?:"license"\s*:.*?){36}', label: "≥ 36 entries with license"}
       - {that: body, matches: '(?s)(?:"size"\s*:.*?){36}', label: "≥ 36 entries with size"}
       - {that: body, matches: '(?s)(?:"speciesID"\s*:.*?){35}', label: "≥ 35 entries with speciesID (Oryza indica known to lack it)"}
-      - {that: body, matches: '(?s)(?:"date":\s*"\d{4}-\d{2}-\d{2}".*?){35}', label: "≥ 35 ISO dates"}
-      - {that: body, not_matches: '"date":\s*"(?!\d{4}-\d{2}-\d{2}"|2025-021-31")', label: "no malformed date beyond the known Xenopus one"}
+      - {that: body, matches: '(?s)(?:"date"\s*:\s*"\d{4}-\d{2}-\d{2}".*?){35}', label: "≥ 35 ISO dates"}
+      - {that: body, not_matches: '"date"\s*:\s*"(?!\d{4}-\d{2}-\d{2}"|2025-021-31")', label: "no malformed date beyond the known Xenopus one"}
       - {that: body, matches: '(?s)(?:"WS".*?){34}', label: "≥ 34 entries webservice-tested"}
-      - {that: body, matches: '(?s)(?:"QCreport":\s*"https?://.*?){32}', label: "≥ 32 entries with a QC report"}
+      - {that: body, matches: '(?s)(?:"QCreport"\s*:\s*"https?://.*?){32}', label: "≥ 32 entries with a QC report"}
     inv_ids: [bridgedb-catalogue-gene-json-shape]
   - id: bridgedb-catalogue-other-json
     kind: http
@@ -72,7 +72,7 @@ checks:
     describe: gene.json.config, which the image build reads, lists exactly the species in gene.json.
     purpose: The BridgeDb build reads this file; if it disagrees with the catalogue, an organism can silently drop out.
     request:
-      left: {http_list: {url: "https://data.bridgedb.org/gene.json", re: '"species":\s*"([^"]+)"', pick: all}}
+      left: {http_list: {url: "https://data.bridgedb.org/gene.json", re: '"species"\s*:\s*"([^"]+)"', pick: all}}
       right: {http_list: {url: "https://data.bridgedb.org/gene.json.config", re: '^([^\t\n]+)\t', pick: all}}
     assert:
       - {that: equal, eq: true}
@@ -84,7 +84,7 @@ checks:
     describe: gene.json.config names exactly the database files listed in gene.json.
     purpose: The BridgeDb build reads this file; a mismatch means it fetches the wrong or no mapping file.
     request:
-      left: {http_list: {url: "https://data.bridgedb.org/gene.json", re: '"file":\s*"([^"]+)"', pick: all}}
+      left: {http_list: {url: "https://data.bridgedb.org/gene.json", re: '"file"\s*:\s*"([^"]+)"', pick: all}}
       right: {http_list: {url: "https://data.bridgedb.org/gene.json.config", re: '\t(\S+)\s*$', pick: all}}
     assert:
       - {that: equal, eq: true}
@@ -95,7 +95,7 @@ checks:
     describe: other.json.config names exactly the six shared database files listed in other.json.
     purpose: The BridgeDb build reads this file; a mismatch means a shared mapping file is left out.
     request:
-      left: {http_list: {url: "https://data.bridgedb.org/other.json", re: '"file":\s*"([^"]+)"', pick: all}}
+      left: {http_list: {url: "https://data.bridgedb.org/other.json", re: '"file"\s*:\s*"([^"]+)"', pick: all}}
       right: {http_list: {url: "https://data.bridgedb.org/other.json.config", re: '^\*\t(\S+)', pick: all}}
     assert:
       - {that: equal, eq: true}
@@ -109,7 +109,7 @@ checks:
     request:
       base: https://data.bridgedb.org
       steps:
-        - {url: "/corona.json", capture: {file: {regex: '"file":\s*"([^"]+)"'}}}
+        - {url: "/corona.json", capture: {file: {regex: '"file"\s*:\s*"([^"]+)"'}}}
         - {url: "/corona.json.config", capture: {config: {regex: '^\*\t(\S+)'}}}
     assert:
       - {that: steps.0.status, eq: 200}
@@ -143,28 +143,28 @@ checks:
     request:
       steps:
         - url: "https://zenodo.org/api/records/14779056"
-          capture: {z14779056: {regex: '"status":\s*"(\w+)"'}, z14779056_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
+          capture: {z14779056: {regex: '"status"\s*:\s*"(\w+)"'}, z14779056_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
         - url: "https://zenodo.org/api/records/14779268"
-          capture: {z14779268: {regex: '"status":\s*"(\w+)"'}, z14779268_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
+          capture: {z14779268: {regex: '"status"\s*:\s*"(\w+)"'}, z14779268_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
         - url: "https://zenodo.org/api/records/14779316"
-          capture: {z14779316: {regex: '"status":\s*"(\w+)"'}, z14779316_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
+          capture: {z14779316: {regex: '"status"\s*:\s*"(\w+)"'}, z14779316_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
         - url: "https://zenodo.org/api/records/14779363"
-          capture: {z14779363: {regex: '"status":\s*"(\w+)"'}, z14779363_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
+          capture: {z14779363: {regex: '"status"\s*:\s*"(\w+)"'}, z14779363_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
         - url: "https://zenodo.org/api/records/3667670"
-          capture: {z3667670: {regex: '"status":\s*"(\w+)"'}, z3667670_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
+          capture: {z3667670: {regex: '"status"\s*:\s*"(\w+)"'}, z3667670_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
         - url: "https://zenodo.org/api/records/5638771"
-          capture: {z5638771: {regex: '"status":\s*"(\w+)"'}, z5638771_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
+          capture: {z5638771: {regex: '"status"\s*:\s*"(\w+)"'}, z5638771_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
         - url: "https://zenodo.org/api/records/5773822"
-          capture: {z5773822: {regex: '"status":\s*"(\w+)"'}, z5773822_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
+          capture: {z5773822: {regex: '"status"\s*:\s*"(\w+)"'}, z5773822_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
         - url: "https://zenodo.org/api/records/7625357"
-          capture: {z7625357: {regex: '"status":\s*"(\w+)"'}, z7625357_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
+          capture: {z7625357: {regex: '"status"\s*:\s*"(\w+)"'}, z7625357_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
         - url: "https://zenodo.org/api/records/7902769"
-          capture: {z7902769: {regex: '"status":\s*"(\w+)"'}, z7902769_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
+          capture: {z7902769: {regex: '"status"\s*:\s*"(\w+)"'}, z7902769_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
         - url: "https://zenodo.org/api/records/5734440"
-          capture: {z5734440: {regex: '"status":\s*"(\w+)"'}, z5734440_file: {regex: '"key":\s*"([^"]+\.bridge)"'}}
-        - {url: "https://api.figshare.com/v2/articles/13551176", capture: {f13551176: {regex: '"name":\s*"([^"]+\.bridge)"'}}}
-        - {url: "https://api.figshare.com/v2/articles/22720564", capture: {f22720564: {regex: '"name":\s*"([^"]+\.bridge)"'}}}
-        - {url: "https://api.figshare.com/v2/articles/30993322", capture: {f30993322: {regex: '"name":\s*"([^"]+\.bridge)"'}}}
+          capture: {z5734440: {regex: '"status"\s*:\s*"(\w+)"'}, z5734440_file: {regex: '"key"\s*:\s*"([^"]+\.bridge)"'}}
+        - {url: "https://api.figshare.com/v2/articles/13551176", capture: {f13551176: {regex: '"name"\s*:\s*"([^"]+\.bridge)"'}}}
+        - {url: "https://api.figshare.com/v2/articles/22720564", capture: {f22720564: {regex: '"name"\s*:\s*"([^"]+\.bridge)"'}}}
+        - {url: "https://api.figshare.com/v2/articles/30993322", capture: {f30993322: {regex: '"name"\s*:\s*"([^"]+\.bridge)"'}}}
     assert:
       - {that: captures.z14779056, eq: published, label: "Zenodo 14779056 (Ensembl 111) published"}
       - {that: captures.z14779056_file, exists: true}

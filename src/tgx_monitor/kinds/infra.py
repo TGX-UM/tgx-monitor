@@ -587,6 +587,10 @@ class JobRunKind(Kind):
             if last.get("started_at") else None,
         }
         subject = run or last
+        # A successful run after the slot (a manual rerun once the upstream is back) is
+        # the newer word on what the job found: judge the markers from it.
+        if run and last.get("ok") and (last.get("started_at") or "") > (run["started_at"] or ""):
+            subject = last
         if r.get("marker_re") and subject:
             row = ctx.store.one("SELECT log_tail FROM job_runs WHERE job=? AND task_id=?",
                                 (r["service"], subject["task_id"]))
