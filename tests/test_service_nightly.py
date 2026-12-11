@@ -103,3 +103,94 @@ def test_results_quiet(tmp_path):
     assert s._results_quiet_s(limit=60) is None
     s._last_result_mono = time.monotonic() - 1000
     assert s._results_quiet_s(limit=900) >= 1000
+
+
+# ---------------------------------------------------------------- hooks off the tick
+class _Cat:
+    sha, targets = "t", {}
+
+    def validate(self, known_kinds):
+        return []
+
+    def probes(self):
+        return []
+
+
+class _Server:
+    def __init__(self, config) -> None:
+        self.should_exit = False
+
+    async def serve(self) -> None:
+        while not self.should_exit:
+            await asyncio.sleep(0.01)
+
+
+class _Sched:
+    """Ticks every 50 ms like the real loop; records whether it was handed the hooks."""
+
+    def __init__(self) -> None:
+        self.ticks, self.kwargs, self._stop = 0, None, False
+
+    async def run_forever(self, **kwargs) -> None:
+        self.kwargs = kwargs
+        while not self._stop:
+            self.ticks += 1
+            await asyncio.sleep(0.05)
+
+    def stop(self) -> None:
+        self._stop = True
+
+
+class _Dispatch:
+    async def run_once(self) -> None:
+        return None
+
+
+async def test_a_slow_hook_does_not_stop_the_scheduler_tick(tmp_path, monkeypatch):
+    """2026-12-06..11: during the nightly backup one hooks pass took 3-5 min (jobruns 107 s,
+    snapshot 65 s). The scheduler awaited it, the tick went stale, /livez answered 503 and
+    the health check killed core around 01:05 UTC. The hooks now run in their own task."""
+    import uvicorn
+
+    from tgx_monitor.web import app as web_app
+
+    monkeypatch.setattr(uvicorn, "Server", _Server)
+    monkeypatch.setattr(uvicorn, "Config", lambda *a, **k: None)
+    monkeypatch.setattr(web_app, "create_private_app", lambda *a, **k: None)
+    s = core(tmp_path, None)
+    s.catalogue, s.dry_run, s.docker = _Cat(), False, None
+    s.scheduler, s.dispatcher = _Sched(), _Dispatch()
+
+    class _HttpStub:
+        async def aclose(self) -> None:
+            return None
+
+    s.http = _HttpStub()
+    passes = []
+
+    async def slow_hooks() -> None:
+        passes.append(time.monotonic())
+        await asyncio.sleep(10)  # a hooks pass far longer than the test
+
+    s.hooks = slow_hooks
+    run = asyncio.create_task(s.run())
+    await asyncio.sleep(0.6)
+    assert s.scheduler.kwargs == {}  # not handed the hooks
+    assert len(passes) == 1 and s.scheduler.ticks >= 8  # ticking while the hook hangs
+    s.scheduler.stop()
+    await asyncio.wait_for(run, timeout=5)  # the stuck hook is cancelled on the way out
+
+
+async def test_the_hooks_loop_outlives_a_failing_pass(tmp_path):
+    s = core(tmp_path, None)
+    calls = []
+
+    async def failing() -> None:
+        calls.append(1)
+        raise RuntimeError("boom")
+
+    s.hooks = failing
+    task = asyncio.create_task(s.hooks_forever(every=0.01))
+    await asyncio.sleep(0.1)
+    task.cancel()
+    assert len(calls) >= 3

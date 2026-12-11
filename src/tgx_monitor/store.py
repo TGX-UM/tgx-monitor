@@ -246,14 +246,25 @@ class Store:
                     f"INSERT OR REPLACE INTO {table}(probe_id,{col},n,ok,failed,unknown,p50_ms) "
                     f"SELECT probe_id, substr(started_at,1,{width}) AS b, COUNT(*), "
                     "SUM(status='ok'), SUM(status='failed'), SUM(status='unknown'), "
-                    "AVG(duration_ms) FROM results WHERE started_at >= ? GROUP BY probe_id, b",
+                    "AVG(duration_ms) FROM results INDEXED BY results_ts WHERE started_at >= ? "
+                    "GROUP BY probe_id, b",
                     (iso(now - dt.timedelta(days=2)),))
             stats["results"] = db.execute("DELETE FROM results WHERE started_at < ?",
                                           (cutoff_raw,)).rowcount
-            stats["metrics"] = db.execute("DELETE FROM metrics WHERE ts < ?",
-                                          (cutoff_raw,)).rowcount
-            stats["evidence"] = db.execute("DELETE FROM evidence WHERE created_at < ?",
-                                           (cutoff_ev,)).rowcount
+            # metrics and evidence have no index on their time column, and a plain
+            # DELETE ... WHERE ts < ? read the whole table under the store lock every night
+            # (the prune took ~25 s while deleting nothing, 2026-12). Rows arrive in time
+            # order, so only rowids below the first one still kept can go; the time test
+            # stays, so a late straggler waits for a later night instead of being lost.
+            stats["metrics"] = db.execute(
+                "DELETE FROM metrics WHERE rowid < COALESCE((SELECT rowid FROM metrics "
+                "WHERE ts >= ? ORDER BY rowid LIMIT 1), (SELECT MAX(rowid) + 1 FROM metrics)) "
+                "AND ts < ?", (cutoff_raw, cutoff_raw)).rowcount
+            stats["evidence"] = db.execute(
+                "DELETE FROM evidence WHERE result_id < COALESCE((SELECT result_id FROM "
+                "evidence WHERE created_at >= ? ORDER BY result_id LIMIT 1), "
+                "(SELECT MAX(result_id) + 1 FROM evidence)) AND created_at < ?",
+                (cutoff_ev, cutoff_ev)).rowcount
             stats["rollup_hourly"] = db.execute("DELETE FROM rollup_hourly WHERE hour < ?",
                                                 (cutoff_hour[:13],)).rowcount
         with self._lock:  # the pragma runs one step per row fetched: drain it

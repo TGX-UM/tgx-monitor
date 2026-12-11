@@ -444,3 +444,18 @@ def test_marker_is_replaced_not_overwritten(store, tmp_path):
     assert B.restore_verify(tmp_path / m["file"])["ok"]
     assert B.restore_verify(tmp_path / m["file"])["ok"]  # a second run replaces it
     assert not list(tmp_path.glob("*.part"))
+
+
+def test_prune_keeps_a_late_straggler_and_returns_on_a_later_night(store):
+    # Rows are deleted by rowid below the first row still kept; one that arrived out of
+    # time order stays until a later night (2026-12-11: no full scans under the lock).
+    old = NOW - dt.timedelta(days=40)
+    store.save_result(result(at=old, evidence="e", metrics={"x": 1.0}), "p", "public")
+    store.save_result(result(at=NOW, evidence="e", metrics={"x": 2.0}), "p", "public")
+    store.save_result(result(at=old - dt.timedelta(days=1), metrics={"x": 3.0}), "p", "public")
+    assert store.rollup_and_prune(NOW)["metrics"] == 1
+    left = sorted(r["value"] for r in store.query("SELECT value FROM metrics"))
+    assert left == [2.0, 3.0]  # the newer row is never touched
+    store.execute("DELETE FROM metrics WHERE value=2.0")  # the newer row ages out ...
+    assert store.rollup_and_prune(NOW)["metrics"] == 1  # ... and the straggler goes too
+    assert store.query("SELECT value FROM metrics") == []

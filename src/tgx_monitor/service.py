@@ -6,7 +6,8 @@ exactly one writer; and "is the monitor alive" has one answer, the scheduler tic
 Wired here:
 
 * the scheduler runs every probe and hands each result to the alert engine;
-* periodic hooks, each isolated so one failing hook cannot stop the others:
+* periodic hooks, in their own task (never inside the scheduler loop), each isolated so
+  one failing hook cannot stop the others:
   every 15 s  liveness (store meta ``last_tick``) and the agents' core heartbeat file,
   every 60 s  alert engine tick (holds, windows, reminders, digests, watchdog) and the
               outbox dispatcher, the job-run recorder, the public snapshot,
@@ -145,6 +146,22 @@ class Service:
         return False
 
     # ------------------------------------------------------------------ hooks
+    async def hooks_forever(self, every: float = 5.0) -> None:
+        """The hooks in their own task, never inside the scheduler loop.
+
+        Until 2026-12-11 the scheduler awaited the hooks between its rounds, so one slow
+        pass (``jobruns`` 57-107 s and ``snapshot`` 30-65 s while the nightly backup copies
+        to Gluster) stopped the tick: no probe started, ``last_tick`` went stale, ``/livez``
+        answered 503 and the health check killed core around 01:05 UTC (6, 7, 10 and
+        11 Dec). A stuck hook is still seen: ``core-cycle`` and ``delivery-watchdog`` are
+        hooks, so healthchecks.io notices when they stop."""
+        while True:
+            try:
+                await self.hooks()
+            except Exception:  # noqa: BLE001 - the hooks loop must outlive any hook
+                log.exception("hooks pass failed")
+            await asyncio.sleep(every)
+
     async def hooks(self) -> None:
         jobs: list[tuple[str, float, Any]] = [
             ("heartbeat", 15, self._heartbeat),
@@ -245,7 +262,7 @@ class Service:
 
     def _start_nightly(self) -> None:
         """Start the nightly work as its own task. Awaiting it here would hold up every
-        other hook and the scheduler, which awaits the hooks between dispatch rounds."""
+        other hook for the length of the backup."""
         if self._nightly_task is not None and not self._nightly_task.done():
             return
         # Not in core's first minutes: a backup that is due (core was down at night)
@@ -340,9 +357,13 @@ class Service:
             with contextlib.suppress(NotImplementedError):
                 loop.add_signal_handler(sig, self._stop, server)
         web = asyncio.create_task(server.serve())
+        hooks = asyncio.create_task(self.hooks_forever(), name="hooks")
         try:
-            await self.scheduler.run_forever(hooks=[self.hooks], hook_every=5.0)
+            await self.scheduler.run_forever()
         finally:
+            hooks.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await asyncio.wait_for(hooks, timeout=10)
             server.should_exit = True
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(web, timeout=10)
