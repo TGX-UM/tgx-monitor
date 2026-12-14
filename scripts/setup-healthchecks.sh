@@ -28,6 +28,7 @@ delivery-watchdog|300|600|core, every 5 min through the real alert outbox
 agent-tgx1|60|300|agent on tgx1, every minute; /fail when core's or the peer's heartbeat is stale
 agent-tgx2|60|300|agent on tgx2, every minute; /fail when core's or the peer's heartbeat is stale
 agent-tgx3|60|300|agent on tgx3, every minute; /fail when core's or a peer's heartbeat is stale
+agent-tgx4|60|300|agent on tgx4 (worker), every minute; /fail when core's or a peer's heartbeat is stale
 gha-probe|1200|21600|GitHub Actions probe.yml (outside the cluster), every 20 min
 monitor-backup|86400|21600|core, nightly after its database backup
 hidrive-copy|86400|21600|cronjobs_tgx-monitor-offsite, nightly copy to HiDrive, checked on arrival

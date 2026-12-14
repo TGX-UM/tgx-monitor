@@ -39,16 +39,26 @@ TIMEOUT = httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=15.0)
 BODY_CAP = 8 * 1024 * 1024  # bytes kept from any response body (O'FAIRe JSON is ~6 MB)
 MAX_REDIRECTS = 6
 
-# Node aliases usable in a check's ``via``. Public IPs, already public via DNS. The order
-# is the preference order for swarm-wide Docker calls: tgx1 (where public DNS points),
-# tgx2 (the DNS failover target), then tgx3 (third Gluster brick and manager since
-# 2026-11-30/12-01; no public name points at it except legacy domains).
+# The swarm's nodes and their public IPs (already public via DNS). The order is the
+# preference order for swarm-wide Docker calls: tgx1 (where public DNS points), tgx2 (the
+# DNS failover target), tgx3 (third Gluster brick and manager since 2026-11-30/12-01,
+# called strato1 until 2026-12-13; no public name points at it except legacy domains),
+# then tgx4 (the former strato-2, a worker since 2026-12-13).
 NODES: dict[str, str] = {
     "tgx1": os.environ.get("TGXMON_NODE_TGX1", "81.169.246.233"),
     "tgx2": os.environ.get("TGXMON_NODE_TGX2", "85.214.252.63"),
     "tgx3": os.environ.get("TGXMON_NODE_TGX3", "81.169.200.64"),
+    "tgx4": os.environ.get("TGXMON_NODE_TGX4", "85.214.98.125"),
 }
-NODE_VIAS: tuple[str, ...] = tuple(NODES)
+# Not every node does everything. Managers answer swarm-wide Docker calls and run Traefik
+# (it is placed on node.role == manager), so only they serve sites on their IP and hold the
+# images of the ordinary services. Brick nodes run glusterd and hold a brick of swarm-data.
+# tgx4 is neither: a worker with a Gluster client mount, for light stateless services, that
+# pulls an image only when a task lands there.
+MANAGER_NODES: tuple[str, ...] = ("tgx1", "tgx2", "tgx3")
+BRICK_NODES: tuple[str, ...] = ("tgx1", "tgx2", "tgx3")
+# ``via: <node>`` connects to that node's proxy, so only nodes that run one qualify.
+NODE_VIAS: tuple[str, ...] = MANAGER_NODES
 AGENT_VIAS: tuple[str, ...] = tuple(f"agent:{n}" for n in NODES)
 
 

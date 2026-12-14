@@ -1,6 +1,6 @@
 # host/tgx-monitor-status.sh
 
-A small root cron job for all three swarm nodes (tgx1, tgx2, tgx3). It answers the host questions
+A small root cron job for every swarm node (tgx1, tgx2, tgx3 and tgx4). It answers the host questions
 that need root and that the unprivileged tgx-monitor agent cannot ask itself, and leaves
 the answers in a world-readable JSON file that the agent reads.
 
@@ -30,7 +30,11 @@ slow run from overlapping the next one. The JSON is built with the system `pytho
 isolated mode (standard library only), written to a temporary file, set to mode 0644
 and moved into place, so a reader never sees half a file.
 
-## Install (root, on tgx1, tgx2 and tgx3)
+## Install (root, on tgx1, tgx2, tgx3 and tgx4)
+
+On tgx4, a Gluster client without a brick or glusterd, the `gluster` section is
+`{"available": false}`; that is expected, and the monitor runs its heal, split-brain and client
+checks on the brick nodes only. The `gluster_mount` section is complete there.
 
 ```bash
 install -m 0755 host/tgx-monitor-status.sh /usr/local/sbin/tgx-monitor-status
@@ -38,7 +42,7 @@ echo '*/5 * * * * root /usr/local/sbin/tgx-monitor-status' > /etc/cron.d/tgx-mon
 ```
 
 Optional dead-man ping: put the healthchecks.io ping URL for this node
-(`root-status-tgx1`, `root-status-tgx2` or `root-status-tgx3`; Marvin sends them) in a root-only file.
+(`root-status-tgx1` ... `root-status-tgx4`; Marvin sends them) in a root-only file.
 
 ```bash
 install -m 0600 /dev/null /root/.tgx-monitor-hc

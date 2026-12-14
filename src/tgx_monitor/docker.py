@@ -11,7 +11,8 @@ what ``deploy/socket-proxy.md`` puts on the command line and what
 Why one proxy per node: swarm-wide objects (services, tasks, nodes, task logs) are
 answered by any manager, but images, containers and events are local to the engine that
 is asked. ``tasks.docker-proxy`` lists one IP per node; ``/info`` on each tells which
-node it is. Swarm-wide calls go to tgx1 first, then tgx2, then tgx3, so one dead engine
+node it is. Swarm-wide calls go to tgx1 first, then tgx2, then tgx3 (tgx4 is a worker and
+cannot answer them), so one dead engine
 does not blind the monitor (the 2026-11-02 tgx1 dockerd hang).
 
 Why redaction here: ``/services`` and ``/tasks`` carry ``ContainerSpec.Env`` in plain
@@ -52,8 +53,10 @@ PROXY_PORT = 2375
 NODE_ALIASES = {"h3068544": "tgx1", "h2973005": "tgx2", "h2895364": "tgx3",
                 "h2940350": "tgx4"}
 
-# Swarm-wide calls try the proxies in this order (tgx1 first, where public DNS points).
-NODE_ORDER = ("tgx1", "tgx2", "tgx3")
+# Swarm-wide calls try the proxies in this order (tgx1 first, where public DNS points). tgx4
+# is a worker: it answers swarm-wide calls with a 503 ("not a swarm manager"), so it comes
+# last and _any moves on from it.
+NODE_ORDER = ("tgx1", "tgx2", "tgx3", "tgx4")
 
 # The proxy's -allowGET pattern. socket-proxy anchors it (^...$) itself and matches the
 # path only, never the query string; the outer group keeps the anchors on every branch.

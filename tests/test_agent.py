@@ -91,8 +91,12 @@ def test_node_alias_and_pairs() -> None:
     assert ag.node_alias("h2973005") == "tgx2"
     assert ag.node_alias("tgx2") == "tgx2"
     assert ag.node_alias("h2895364.stratoserver.net") == "tgx3"
-    assert ag.peers_of("tgx1") == ["tgx2", "tgx3"]
-    assert ag.peers_of("tgx3") == ["tgx1", "tgx2"]
+    assert ag.node_alias("h2940350.stratoserver.net") == "tgx4"
+    assert ag.peers_of("tgx1") == ["tgx2", "tgx3", "tgx4"]
+    assert ag.peers_of("tgx4") == ["tgx1", "tgx2", "tgx3"]
+    # tgx4 is a worker without a brick: only the gossip port is expected there.
+    assert ag.peer_ports("tgx4") == (7946,)
+    assert ag.peer_ports("tgx3") == (2377, 7946, 24007, 443)
     assert ag.peers_of("h9999999") == []
     assert ag.parse_pairs("rootfs=/a, brick=/b,/c/hidrive") == {
         "rootfs": "/a", "brick": "/b", "hidrive": "/c/hidrive"}
@@ -185,12 +189,15 @@ async def test_cycle_collects_everything_and_respects_startup_grace(
     assert snap["errors"] == {}
     assert snap["mdstat"]["degraded_arrays"] == ["md1"]
     assert snap["disk"]["rootfs"]["used_pct"] is not None
-    assert snap["peer"]["peers"] == ["tgx2", "tgx3"]
+    assert snap["peer"]["peers"] == ["tgx2", "tgx3", "tgx4"]
+    # 24007 fails everywhere in this fake, but tgx4 is not asked for it.
     assert snap["peer"]["failed"] == ["tgx2:24007", "tgx3:24007"]
+    assert set(snap["peer"]["nodes"]["tgx4"]["ports"]) == {"7946"}
+    assert snap["peer"]["nodes"]["tgx4"]["all_ok"] is True
     assert snap["peer"]["ports"]["24007"] == {"ok": False, "failed_on": ["tgx2", "tgx3"]}
     assert snap["peer"]["ports"]["2377"] == {"ok": True, "failed_on": []}
     assert snap["peer"]["nodes"]["tgx3"]["all_ok"] is False
-    assert set(snap["heartbeats"]) == {"core", "tgx2", "tgx3"}
+    assert set(snap["heartbeats"]) == {"core", "tgx2", "tgx3", "tgx4"}
     assert snap["root_status"]["present"] is False
     assert snap["hidrive"]["dash"]["count"] == 1
     assert (tmp_path / "hb" / "tgx1.json").exists()
@@ -211,6 +218,7 @@ async def test_cycle_collects_everything_and_respects_startup_grace(
     assert b"tgx3 heartbeat missing" in sent[-1].content
     n_before = len(sent)
     ag.write_heartbeat(tmp_path / "hb", "tgx3")
+    ag.write_heartbeat(tmp_path / "hb", "tgx4")
     clock.t = ag._epoch(ag.iso()) + 5  # back to real time so the fresh files count
     a.started = clock.t - ag.STARTUP_GRACE_S - 1
     await a.cycle()
@@ -273,7 +281,7 @@ async def test_agent_client_unresolvable() -> None:
         raise OSError("Name or service not known")
 
     out = await ag.AgentClient(resolve=boom).signals()
-    assert set(out) == {"tgx1", "tgx2", "tgx3"} and "cannot resolve" in out["tgx1"]["error"]
+    assert set(out) == {"tgx1", "tgx2", "tgx3", "tgx4"} and "cannot resolve" in out["tgx1"]["error"]
 
 
 def test_cli_registers_agent() -> None:
