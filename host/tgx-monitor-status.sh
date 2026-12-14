@@ -11,7 +11,7 @@
 # outside its output file and the lock file. Each probe is wrapped in `timeout 20`
 # and a probe that fails or times out is recorded as such; it never stops the run.
 #
-# Install (root, all three nodes: tgx1, tgx2, strato-1):   see host/README.md
+# Install (root, all three nodes: tgx1, tgx2, tgx3):   see host/README.md
 #   install -m 0755 tgx-monitor-status.sh /usr/local/sbin/tgx-monitor-status
 #   echo '*/5 * * * * root /usr/local/sbin/tgx-monitor-status' > /etc/cron.d/tgx-monitor-status
 #

@@ -225,7 +225,7 @@ def test_bad_assertion_is_reported_with_its_check(tmp_path):
 
 
 def test_unknown_via_is_rejected(tmp_path):
-    probs = check_problem(tmp_path, via=["tgx3"])
+    probs = check_problem(tmp_path, via=["tgx9"])
     assert any("via" in p for p in probs)
 
 

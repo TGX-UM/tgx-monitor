@@ -59,8 +59,8 @@ ALLOWED_IPS = {"81.169.246.233", "85.214.252.63", "81.169.200.64", "1.1.1.1", "9
 
 TargetClass = Literal["service", "data", "cron", "backup", "infra", "security", "pipeline"]
 Criticality = Literal["high", "medium", "low", "muted"]
-Via = Literal["public", "tgx1", "tgx2", "strato1", "core",
-              "agent:tgx1", "agent:tgx2", "agent:strato1"]
+Via = Literal["public", "tgx1", "tgx2", "tgx3", "core",
+              "agent:tgx1", "agent:tgx2", "agent:tgx3"]
 
 
 class Check(BaseModel):

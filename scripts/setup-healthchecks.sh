@@ -19,12 +19,15 @@ set -euo pipefail
 API=https://healthchecks.io/api/v3/checks/
 REPO=TGX-UM/tgx-monitor
 # name | period (s) | grace (s) | what pings it
+# agent-tgx3 was agent-strato1 until 2026-12-13. Checks are matched by name, so rename that
+# check in the healthchecks.io UI first; otherwise this creates a new one and the old one,
+# no longer pinged once the new secret is in, alerts as down.
 CHECKS=$(cat <<'EOF'
 core-cycle|300|600|core, every 2 min while its scheduler completes cycles; /fail when stalled
 delivery-watchdog|300|600|core, every 5 min through the real alert outbox
 agent-tgx1|60|300|agent on tgx1, every minute; /fail when core's or the peer's heartbeat is stale
 agent-tgx2|60|300|agent on tgx2, every minute; /fail when core's or the peer's heartbeat is stale
-agent-strato1|60|300|agent on strato1, every minute; /fail when core's or a peer's heartbeat is stale
+agent-tgx3|60|300|agent on tgx3, every minute; /fail when core's or a peer's heartbeat is stale
 gha-probe|1200|21600|GitHub Actions probe.yml (outside the cluster), every 20 min
 monitor-backup|86400|21600|core, nightly after its database backup
 hidrive-copy|86400|21600|cronjobs_tgx-monitor-offsite, nightly copy to HiDrive, checked on arrival

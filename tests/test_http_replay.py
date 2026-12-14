@@ -101,8 +101,8 @@ def test_pin_http_with_port_has_no_sni():
 
 
 def test_pin_unknown_node_raises():
-    with pytest.raises(ValueError, match="unknown via 'tgx3'"):
-        _pin(URL, "tgx3")
+    with pytest.raises(ValueError, match="unknown via 'tgx9'"):
+        _pin(URL, "tgx9")
 
 
 # ---------------------------------------------------------------- live logic, mocked

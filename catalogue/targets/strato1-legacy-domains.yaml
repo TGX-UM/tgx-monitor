@@ -9,7 +9,8 @@ public: false
 public_summary: Older department domains hosted on a legacy server, tracked so their registrations are not lost.
 links: []
 notes: >-
-  The old web server on the legacy host is gone. Since strato-1 joined the swarm
+  The old web server on the legacy host is gone. The host is cluster node tgx3 since its
+  reinstall (renamed from strato-1 on 2026-12-13; this target keeps the old name). Since it joined the swarm
   (2026-12-01) its Traefik answers on 443 for these names with a 404 (no route): the
   sites are tracked, not alerted on.
   The registrations do alert (low), because enanomapper.org carries the ontology PURLs.
