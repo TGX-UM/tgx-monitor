@@ -41,12 +41,12 @@ MAX_REDIRECTS = 6
 
 # Node aliases usable in a check's ``via``. Public IPs, already public via DNS. The order
 # is the preference order for swarm-wide Docker calls: tgx1 (where public DNS points),
-# tgx2 (the DNS failover target), then strato1 (third Gluster brick and manager since
+# tgx2 (the DNS failover target), then tgx3 (third Gluster brick and manager since
 # 2026-11-30/12-01; no public name points at it except legacy domains).
 NODES: dict[str, str] = {
     "tgx1": os.environ.get("TGXMON_NODE_TGX1", "81.169.246.233"),
     "tgx2": os.environ.get("TGXMON_NODE_TGX2", "85.214.252.63"),
-    "strato1": os.environ.get("TGXMON_NODE_STRATO1", "81.169.200.64"),
+    "tgx3": os.environ.get("TGXMON_NODE_TGX3", "81.169.200.64"),
 }
 NODE_VIAS: tuple[str, ...] = tuple(NODES)
 AGENT_VIAS: tuple[str, ...] = tuple(f"agent:{n}" for n in NODES)

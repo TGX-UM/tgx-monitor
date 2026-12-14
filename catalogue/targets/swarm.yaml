@@ -6,10 +6,12 @@ criticality: high
 owners: [marvinm2, egonw]
 depends_on: []
 public: true
-public_summary: The three-node cluster that runs the department services has a leader and all nodes are ready.
+public_summary: The cluster that runs the department services has a leader and all its nodes are ready.
 links: []
 notes: >-
-  Three managers since 2026-12-01 (tgx1, tgx2 and strato1), so one node's Docker can die
+  Three managers since 2026-12-01 (tgx1, tgx2 and tgx3; tgx3 was strato-1 until 2026-12-13)
+  and one worker since 2026-12-13 (tgx4, the former strato-2: no Gluster brick, stateless
+  services only, drained until the placement constraints keep databases off it). One manager's Docker can die
   and the other two keep a leader. With two managers, as before, either node going down
   froze the swarm (2026-10-22 on tgx2, 2026-11-02 on tgx1). Which manager leads does not
   matter for routing: public DNS points at tgx1's proxy whoever leads. The per-node agents
@@ -20,21 +22,23 @@ checks:
     kind: swarm
     every: 5m
     via: [core]
-    describe: The swarm has exactly one leader, three reachable managers and all three nodes ready.
+    describe: The swarm has exactly one leader, three reachable managers and one worker, all four nodes ready and taking work.
     purpose: The cluster needs its servers healthy and a leader; otherwise nothing can be restarted or moved.
     request: {check: nodes}
     assert:
       - {that: leader_count, eq: 1, label: "exactly one leader (a 503 'no leader' fails the check)"}
-      - {that: node_count, eq: 3}
+      - {that: node_count, eq: 4}
       - {that: manager_count, eq: 3}
-      - {that: not_ready, len_eq: 0, label: "every node ready and active"}
+      - {that: worker_count, eq: 1}
+      - {that: not_ready, len_eq: 0, label: "every node ready (not down)"}
+      - {that: not_active, len_eq: 0, warn: true, label: "no node drained or paused (tgx4 stays drained until the database constraints are in)"}
       - {that: unreachable_managers, len_eq: 0}
     inv_ids: [ctl-leader, ctl-info]
 
   - id: swarm-peer-ports
     kind: host
     every: 5m
-    via: ["agent:tgx1", "agent:tgx2", "agent:strato1"]
+    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3"]
     describe: Each node reaches the other two on the swarm, gossip, Gluster and HTTPS ports.
     purpose: The servers must reach each other, or storage and failover stop working.
     request: {signal: peer}
@@ -47,7 +51,7 @@ checks:
   - id: swarm-agents
     kind: host
     every: 5m
-    via: ["agent:tgx1", "agent:tgx2", "agent:strato1"]
+    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3"]
     describe: The monitoring agent on each node answers with fresh data and sees the monitor core's heartbeat.
     purpose: The monitor's helpers on each server must report in, or server problems go unseen.
     request: {signal: agent}

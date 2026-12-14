@@ -4,7 +4,7 @@ group: Cluster
 class: infra
 criticality: high
 owners: [egonw, marvinm2]
-depends_on: [edge-tgx1, edge-tgx2, edge-strato1]
+depends_on: [edge-tgx1, edge-tgx2, edge-tgx3]
 maintenance: [wp-switch]
 public: false
 public_summary: Both nodes' web proxies run and route every name to the same data.
@@ -43,18 +43,18 @@ checks:
       - {that: left, matches: '^\d{8}$', label: "a release date was read"}
     inv_ids: [tr-file-provider-parity]
 
-  - id: traefik-parity-wp-release-strato1
+  - id: traefik-parity-wp-release-tgx3
     kind: compare
     every: 1h
-    describe: The proxy on strato1 routes the WikiPathways endpoint to a store serving the same release as tgx1.
+    describe: The proxy on tgx3 routes the WikiPathways endpoint to a store serving the same release as tgx1.
     purpose: A proxy that kept an old route would serve stale WikiPathways data to anyone it answers.
     request:
       endpoint: "https://sparql.wikipathways.org/sparql"
       left: {sparql: {file: q/ops-infra/wp-release-dataset.rq, value: d}, via: tgx1, extract: '(\d{8})'}
-      right: {sparql: {file: q/ops-infra/wp-release-dataset.rq, value: d}, via: strato1, extract: '(\d{8})'}
+      right: {sparql: {file: q/ops-infra/wp-release-dataset.rq, value: d}, via: tgx3, extract: '(\d{8})'}
     assert:
-      - {that: equal, eq: true, label: "same release on tgx1 and strato1"}
-      - {that: right, matches: '^\d{8}$', label: "strato1 answered with a release date"}
+      - {that: equal, eq: true, label: "same release on tgx1 and tgx3"}
+      - {that: right, matches: '^\d{8}$', label: "tgx3 answered with a release date"}
     inv_ids: [tr-file-provider-parity]
 
   - id: traefik-parity-wp-void

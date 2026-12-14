@@ -27,7 +27,7 @@ Every blocking read runs in a thread with a timeout, and a read that is still st
 
 Environment::
 
-    TGXMON_NODE            node hostname ({{.Node.Hostname}}), mapped to tgx1/tgx2/strato1
+    TGXMON_NODE            node hostname ({{.Node.Hostname}}), mapped to tgx1/tgx2/tgx3
     TGXMON_NODE_ALIASES    optional override, e.g. "h3068544=tgx1,h2973005=tgx2"
     TGXMON_AGENT_PATHS     statvfs targets: "rootfs=/hostfs/rootfs-probe,..."
     TGXMON_AGENT_HIDRIVE   backup dirs to list: "name=/hostfs/hidrive/docker/x,..."
@@ -74,6 +74,9 @@ HIDRIVE_EVERY_S = 300.0  # CIFS listings are slow and backups change daily at mo
 READ_TIMEOUT_S = 10.0
 PEER_PORTS = (2377, 7946, 24007, 443)
 LIST_CAP = 200
+# healthchecks.io names from before a node was renamed, used while the ping-URL secret still
+# carries only the old name (tgx3 was strato1 until 2026-12-13, secret tgxmon_hc_urls_v3).
+HC_LEGACY_NAMES = {"agent-tgx3": "agent-strato1"}
 STATUS_CAP = 256 * 1024
 
 _MD_HEAD = re.compile(r"^(md\w+)\s*:\s*(\S+)\s*(.*)$")
@@ -98,7 +101,7 @@ def parse_pairs(text: str | None) -> dict[str, str]:
 
 
 def node_alias(hostname: str, aliases: dict[str, str] | None = None) -> str:
-    """Map a swarm node hostname (``h3068544.stratoserver.net``) to tgx1/tgx2/strato1."""
+    """Map a swarm node hostname (``h3068544.stratoserver.net``) to tgx1/tgx2/tgx3."""
     short = hostname.strip().split(".")[0]
     if short in NODES:
         return short
@@ -493,7 +496,8 @@ class Agent:
         if not changed and now - self._ping.get("at", -1e18) < PING_EVERY_S:
             return
         kind = "fail" if reason else "success"
-        url = self.hc_urls.get(f"agent-{self.cfg.node}")
+        name = f"agent-{self.cfg.node}"
+        url = self.hc_urls.get(name) or self.hc_urls.get(HC_LEGACY_NAMES.get(name, ""))
         rec: dict[str, Any] = {"at": now, "at_iso": iso(), "kind": kind, "reason": reason}
         if not url:
             rec["state"] = "no url (secret tgxmon_hc_urls)"

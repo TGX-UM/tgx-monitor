@@ -9,14 +9,15 @@ public: false
 public_summary: The storage the servers share for service data is replicated and in sync.
 links: []
 notes: >-
-  Volume swarm-data, replica 3 since 2026-12-03 (bricks on tgx1, tgx2 and strato1), mounted
-  on all three nodes. Heal, split-brain, client connections and the mount log need root, so
+  Volume swarm-data, replica 3 since 2026-12-03 (bricks on tgx1, tgx2 and tgx3, called strato1
+  here until 2026-12-13), mounted on those three nodes and, since 2026-12-13, on tgx4, a client
+  without a brick, glusterd or gluster command. Heal, split-brain, client connections and the mount log need root, so
   they come from the root status file (host/tgx-monitor-status.sh, a 5-minute root cron on
   each node). Two of these checks would have caught the 2026-11/12 incident weeks earlier:
   a mount that had lost every volfile server ("Exhausted all volfile servers" in its log,
   after needrestart restarted glusterd) and bricks with fewer client connections than
-  expected. Each node's FUSE mount and its self-heal daemon connect to every brick, so
-  three nodes make 6 connections per brick. The agents' heartbeat files live on the volume
+  expected. Each brick node's FUSE mount and its self-heal daemon connect to every brick, and
+  tgx4's mount does too, so 3 x 2 + 1 = 7 connections per brick. The agents' heartbeat files live on the volume
   itself: each agent writes its own and reads the others', so a stalled or split mount
   shows as a heartbeat that stops aging forward. Volume usage follows the bricks, checked
   in the node targets.
@@ -24,7 +25,7 @@ checks:
   - id: gluster-heal
     kind: host
     every: 15m
-    via: ["agent:tgx1", "agent:tgx2", "agent:strato1"]
+    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3"]
     describe: All three bricks and both other peers are connected and glusterd runs.
     purpose: Service data is copied to all three servers; a brick or peer that drops out stops getting the copies.
     request: {signal: root_status}
@@ -40,7 +41,7 @@ checks:
   - id: gluster-split-brain
     kind: host
     every: 15m
-    via: ["agent:tgx1", "agent:tgx2", "agent:strato1"]
+    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3"]
     describe: No file on the volume is in split-brain.
     purpose: A file in split-brain has two different versions and is unreadable until someone picks one; services using it fail.
     request: {signal: root_status}
@@ -66,18 +67,18 @@ checks:
     kind: host
     every: 15m
     via: ["agent:tgx1"]
-    describe: Every brick has at least 6 client connections (the FUSE mount and self-heal daemon of each node).
+    describe: Every brick has at least 7 client connections (the FUSE mount and self-heal daemon of each brick node, and tgx4's mount).
     purpose: A node whose mount or heal daemon lost a brick keeps running but stops writing to it or healing it.
     request: {signal: root_status}
     assert:
       - {that: present, eq: true, label: "root status file present (host cron)"}
-      - {that: gluster.clients_min, gte: 6, label: "at least 6 connections on every brick"}
+      - {that: gluster.clients_min, gte: 7, label: "at least 7 connections on every brick"}
     inv_ids: [gl-processes-ports]
 
   - id: gluster-mount
     kind: host
     every: 5m
-    via: ["agent:tgx1", "agent:tgx2", "agent:strato1"]
+    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3"]
     describe: The node has the volume mounted, the mount answers, and its log shows no lost volfile servers in the last 30 minutes.
     purpose: A mount that lost its connection to glusterd keeps serving stale views and never learns of changes to the volume.
     request: {signal: root_status}
@@ -92,34 +93,34 @@ checks:
     kind: host
     every: 5m
     via: ["agent:tgx1"]
-    describe: On tgx1 the shared volume shows the heartbeats that tgx2 and strato1 wrote less than three minutes ago.
+    describe: On tgx1 the shared volume shows the heartbeats that tgx2 and tgx3 wrote less than three minutes ago.
     purpose: Shows that changes made on the other servers actually arrive on tgx1.
     request: {signal: agent}
     assert:
       - {that: heartbeats.tgx2, lt: 180, label: "tgx2's heartbeat file, as tgx1 sees it, is younger than 180 s"}
-      - {that: heartbeats.strato1, lt: 180, label: "strato1's heartbeat file, as tgx1 sees it, is younger than 180 s"}
+      - {that: heartbeats.tgx3, lt: 180, label: "tgx3's heartbeat file, as tgx1 sees it, is younger than 180 s"}
     inv_ids: [gl-replication-heartbeat, gl-mount]
 
   - id: gluster-replication-tgx2
     kind: host
     every: 5m
     via: ["agent:tgx2"]
-    describe: On tgx2 the shared volume shows the heartbeats that tgx1 and strato1 wrote less than three minutes ago.
+    describe: On tgx2 the shared volume shows the heartbeats that tgx1 and tgx3 wrote less than three minutes ago.
     purpose: Shows that changes made on the other servers actually arrive on tgx2.
     request: {signal: agent}
     assert:
       - {that: heartbeats.tgx1, lt: 180, label: "tgx1's heartbeat file, as tgx2 sees it, is younger than 180 s"}
-      - {that: heartbeats.strato1, lt: 180, label: "strato1's heartbeat file, as tgx2 sees it, is younger than 180 s"}
+      - {that: heartbeats.tgx3, lt: 180, label: "tgx3's heartbeat file, as tgx2 sees it, is younger than 180 s"}
     inv_ids: [gl-replication-heartbeat, gl-mount]
 
-  - id: gluster-replication-strato1
+  - id: gluster-replication-tgx3
     kind: host
     every: 5m
-    via: ["agent:strato1"]
-    describe: On strato1 the shared volume shows the heartbeats that tgx1 and tgx2 wrote less than three minutes ago.
-    purpose: Shows that changes made on the other servers actually arrive on strato1 (it diverged on 2026-12-01).
+    via: ["agent:tgx3"]
+    describe: On tgx3 the shared volume shows the heartbeats that tgx1 and tgx2 wrote less than three minutes ago.
+    purpose: Shows that changes made on the other servers actually arrive on tgx3 (it diverged on 2026-12-01).
     request: {signal: agent}
     assert:
-      - {that: heartbeats.tgx1, lt: 180, label: "tgx1's heartbeat file, as strato1 sees it, is younger than 180 s"}
-      - {that: heartbeats.tgx2, lt: 180, label: "tgx2's heartbeat file, as strato1 sees it, is younger than 180 s"}
+      - {that: heartbeats.tgx1, lt: 180, label: "tgx1's heartbeat file, as tgx3 sees it, is younger than 180 s"}
+      - {that: heartbeats.tgx2, lt: 180, label: "tgx2's heartbeat file, as tgx3 sees it, is younger than 180 s"}
     inv_ids: [gl-replication-heartbeat, gl-mount]

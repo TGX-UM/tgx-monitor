@@ -315,8 +315,11 @@ async def _nodes(api: DockerAPI, req: dict[str, Any], calls: list[Call],
     return {
         "nodes": rows, "node_count": len(rows), "manager_count": len(managers),
         "leader": leaders[0] if len(leaders) == 1 else None, "leader_count": len(leaders),
-        "not_ready": sorted(a for a, n in rows.items()
-                            if n["state"] != "ready" or n["availability"] != "active"),
+        "worker_count": len(rows) - len(managers),
+        # Down and drained are told apart: a node that is down needs someone now, a drained
+        # one was taken out of scheduling on purpose (tgx4 while it was being set up).
+        "not_ready": sorted(a for a, n in rows.items() if n["state"] != "ready"),
+        "not_active": sorted(a for a, n in rows.items() if n["availability"] != "active"),
         "unreachable_managers": sorted(a for a in managers
                                        if rows[a]["reachability"] != "reachable"),
     }
@@ -389,8 +392,8 @@ class SwarmKind(Kind):
             return _docker_failed(exc, calls, hard=check.request["check"] == "nodes")
         ev = _evidence(values, ("not_converged", "crash_looping", "killed", "pinned",
                                 "pinned_on_unavailable_node", "local_only",
-                                "missing_everywhere", "not_ready", "unreachable_managers",
-                                "not_any"))
+                                "missing_everywhere", "not_ready", "not_active",
+                                "unreachable_managers", "not_any"))
         return Observation(values=values, calls=calls, evidence=ev)
 
 

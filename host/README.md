@@ -1,6 +1,6 @@
 # host/tgx-monitor-status.sh
 
-A small root cron job for all three swarm nodes (tgx1, tgx2, strato-1). It answers the host questions
+A small root cron job for all three swarm nodes (tgx1, tgx2, tgx3). It answers the host questions
 that need root and that the unprivileged tgx-monitor agent cannot ask itself, and leaves
 the answers in a world-readable JSON file that the agent reads.
 
@@ -15,7 +15,7 @@ not the world-writable `/run/lock`, where another user could hold the lock and s
 |---|---|---|
 | Gluster heal state | `gluster volume list`, `gluster volume heal <vol> info summary` (60 s timeout), `gluster volume heal <vol> statistics heal-count` | pending heals and split-brain after a node outage; heal-count stays fast during a big heal |
 | Gluster clients | `gluster volume status <vol> clients` (retried when another node holds the volume lock) | a brick with fewer than 6 connections: some node's mount or heal daemon lost it |
-| Gluster mount | `findmnt --mountpoint /mnt/gluster`, `stat -f /mnt/gluster`, `grep "Exhausted all volfile servers"` in the last 20,000 lines of `/var/log/glusterfs/mnt-gluster.log` | mount missing after a reboot (strato-1, 2026-12-03), hung, or cut off from every glusterd (the 2026-11 incident) |
+| Gluster mount | `findmnt --mountpoint /mnt/gluster`, `stat -f /mnt/gluster`, `grep "Exhausted all volfile servers"` in the last 20,000 lines of `/var/log/glusterfs/mnt-gluster.log` | mount missing after a reboot (tgx3, 2026-12-03), hung, or cut off from every glusterd (the 2026-11 incident) |
 | Gluster peers | `gluster peer status` | peers connected or not |
 | RAID | `mdadm --detail /dev/mdN` for each array in `/proc/mdstat` | array state (tgx1 `md1` is degraded now) |
 | Disks | `smartctl -H` per NVMe/SATA disk, only if smartmontools is installed | early disk failure |
@@ -30,7 +30,7 @@ slow run from overlapping the next one. The JSON is built with the system `pytho
 isolated mode (standard library only), written to a temporary file, set to mode 0644
 and moved into place, so a reader never sees half a file.
 
-## Install (root, on tgx1, tgx2 and strato-1)
+## Install (root, on tgx1, tgx2 and tgx3)
 
 ```bash
 install -m 0755 host/tgx-monitor-status.sh /usr/local/sbin/tgx-monitor-status
@@ -38,7 +38,7 @@ echo '*/5 * * * * root /usr/local/sbin/tgx-monitor-status' > /etc/cron.d/tgx-mon
 ```
 
 Optional dead-man ping: put the healthchecks.io ping URL for this node
-(`root-status-tgx1`, `root-status-tgx2` or `root-status-strato1`; Marvin sends them) in a root-only file.
+(`root-status-tgx1`, `root-status-tgx2` or `root-status-tgx3`; Marvin sends them) in a root-only file.
 
 ```bash
 install -m 0600 /dev/null /root/.tgx-monitor-hc

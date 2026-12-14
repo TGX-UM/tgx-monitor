@@ -174,7 +174,7 @@ code it guards.
 Each kind, what it asserts, and the incident or finding it would have caught.
 
 - **http**: status, content markers, the full redirect chain and final URL, through
-  public DNS and each node IP. (strato1 default-vhost 404s; moved services still
+  public DNS and each node IP. (legacy strato1 default-vhost 404s; moved services still
   answering 200; parking redirects.)
 - **tls**: chain, SAN, expiry and issuer ≠ Traefik default, on **both** nodes.
   (`www.nsdra.org`, `www.psnpbind.org` and the ToxTemp swarm route serving the

@@ -411,7 +411,7 @@ What each check reports:
 - **crash_loops:** extra keys `window` (default 1h) and `threshold` (default 3). Reports `failures` {svc: n}, `failed_task_count`, `crash_looping` (list), `crash_looping_count`, and `killed` / `killed_count` for exit 137 or 139.
 - **placement:** `pinned` ("robot -> tgx1"), `pinned_services`, `pinned_count`, `pins`, and `pinned_on_unavailable_node`.
 - **local_images:** optional `nodes` (default [tgx1, tgx2]). Reports `by.<svc>` (list of nodes that have the image), `single_node_images`, `single_node_count`, `local_only`, `local_only_services`, `local_only_count`, `missing_everywhere` and `missing_count`. The result is unknown if either node's proxy is unreachable.
-- **nodes:** `nodes.<alias>.{id,state,availability,role,reachability,leader}`, `leader` (alias or null), `leader_count`, `node_count`, `manager_count`, `not_ready` and `unreachable_managers`. A 503 "no leader" makes the check **failed**. Any other Docker error makes a swarm check unknown.
+- **nodes:** `nodes.<alias>.{id,state,availability,role,reachability,leader}`, `leader` (alias or null), `leader_count`, `node_count`, `manager_count`, `worker_count`, `not_ready` (state not `ready`: down or unreachable), `not_active` (availability `drain` or `pause`, so taken out of scheduling on purpose) and `unreachable_managers`. A 503 "no leader" makes the check **failed**. Any other Docker error makes a swarm check unknown.
 - **restart_policy:** `on_failure`, `none`, `not_any` and `not_any_count`, with cron jobs left out.
 
 ```yaml
