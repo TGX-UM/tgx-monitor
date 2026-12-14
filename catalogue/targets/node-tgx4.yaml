@@ -1,0 +1,99 @@
+id: node-tgx4
+name: Host tgx4
+group: Cluster
+class: infra
+criticality: high
+owners: [egonw, marvinm2]
+depends_on: []
+public: false
+public_summary: The tgx4 server's disks, memory and load are healthy.
+links: []
+notes: >-
+  tgx4 (h2940350, the former strato-2, reinstalled 2026-12-13): 8 threads, 31 GB, two disks
+  in RAID1 (md0, md1 for the root filesystem, md2 for the data disk with Docker's data root),
+  Ubuntu 26.04. A swarm worker and a GlusterFS client: it mounts swarm-data but has no brick,
+  no glusterd and no gluster command, so its root status file says gluster.available false
+  and that is normal here; the Gluster heal and split-brain checks run on the brick nodes
+  only. The brick folder is empty on this node, there only so the agent's bind mount has a
+  source, so the disk check reads the root filesystem and not "brick". It runs
+  light stateless services only (no databases: a small fsync write on its Gluster mount
+  takes 40-50 ms against 20-25 ms on a brick node). The data disk is not visible to the agent.
+checks:
+  - id: node-tgx4-raid
+    kind: host
+    every: 5m
+    via: ["agent:tgx4"]
+    describe: Every software RAID array on tgx4 has all its disks.
+    purpose: tgx4's disks are mirrored; with one disk gone, the next disk failure takes the server down.
+    request: {signal: mdstat}
+    assert:
+      - {that: degraded_count, eq: 0, label: "no degraded md array"}
+      - {that: array_count, gte: 3, label: "all three arrays seen (md0, md1, md2)"}
+    inv_ids: [host-raid]
+
+  - id: node-tgx4-disk
+    kind: host
+    every: 5m
+    via: ["agent:tgx4"]
+    describe: The root filesystem on tgx4 has space and inodes to spare.
+    purpose: A full root disk (20 GB on this node) stops the server's own services and logs from writing.
+    request: {signal: disk}
+    assert:
+      - {that: disk.rootfs.used_pct, lt: 80, warn: true}
+      - {that: disk.rootfs.used_pct, lt: 90}
+      - {that: disk.rootfs.inodes_used_pct, lt: 80}
+    inv_ids: [host-disk]
+
+  - id: node-tgx4-memory
+    kind: host
+    every: 5m
+    via: ["agent:tgx4"]
+    describe: "tgx4 has at least 4 GB of memory available and swap is not exhausted."
+    purpose: When memory runs out, the server kills services to survive, which looks like random outages.
+    request: {signal: memory}
+    assert:
+      - {that: mem.available_gb, gte: 4}
+      - {that: mem.swap_free_pct, gte: 25, warn: true}
+      - {that: mem.swap_free_pct, gte: 10}
+    inv_ids: [host-memory-swap]
+
+  - id: node-tgx4-load
+    kind: host
+    every: 5m
+    via: ["agent:tgx4"]
+    describe: The 15-minute load on tgx4 stays within what its CPUs can carry.
+    purpose: A server that is overloaded makes every service on it slow.
+    request: {signal: load}
+    assert:
+      - {that: load.per_cpu15, lt: 1.5, warn: true}
+      - {that: load.per_cpu15, lt: 3}
+    inv_ids: [host-load]
+
+  - id: node-tgx4-boot
+    kind: host
+    every: 5m
+    via: ["agent:tgx4"]
+    describe: "tgx4 has not rebooted in the last hour."
+    purpose: An unplanned restart briefly takes down everything on tgx4 and should be looked into.
+    request: {signal: boot}
+    assert:
+      - {that: boot.uptime_h, gt: 1, label: "up for more than an hour (an unexpected reboot stays red for an hour)"}
+    inv_ids: [host-unexpected-reboot]
+
+  - id: node-tgx4-root-status
+    kind: host
+    every: 5m
+    via: ["agent:tgx4"]
+    describe: The root status file for tgx4 is fresh and shows the clock in sync, Docker running and systemd responsive.
+    purpose: Catches problems only an administrator can see, like a wrong clock or a stuck Docker on tgx4.
+    request: {signal: root_status}
+    assert:
+      - {that: present, eq: true, label: "the root cron writes its status file"}
+      - {that: age_h, lt: 0.25}
+      - {that: dockerd, eq: active}
+      - {that: systemd.responsive, eq: true, label: "systemd answers (it hung on 2026-11-02)"}
+      - {that: ntp.synchronized, eq: true}
+      - {that: md_degraded, len_eq: 0}
+      - {that: reboot_required, eq: false, warn: true, label: "no kernel reboot pending"}
+      - {that: errors, len_eq: 0, warn: true}
+    inv_ids: [host-ntp, host-reboot-required]

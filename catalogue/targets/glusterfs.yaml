@@ -20,7 +20,8 @@ notes: >-
   tgx4's mount does too, so 3 x 2 + 1 = 7 connections per brick. The agents' heartbeat files live on the volume
   itself: each agent writes its own and reads the others', so a stalled or split mount
   shows as a heartbeat that stops aging forward. Volume usage follows the bricks, checked
-  in the node targets.
+  in the node targets. tgx4 has no brick, glusterd or gluster command: the heal, split-brain
+  and client checks run on the brick nodes only, and tgx4 gets the mount and replication checks.
 checks:
   - id: gluster-heal
     kind: host
@@ -78,7 +79,7 @@ checks:
   - id: gluster-mount
     kind: host
     every: 5m
-    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3"]
+    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3", "agent:tgx4"]
     describe: The node has the volume mounted, the mount answers, and its log shows no lost volfile servers in the last 30 minutes.
     purpose: A mount that lost its connection to glusterd keeps serving stale views and never learns of changes to the volume.
     request: {signal: root_status}
@@ -93,34 +94,50 @@ checks:
     kind: host
     every: 5m
     via: ["agent:tgx1"]
-    describe: On tgx1 the shared volume shows the heartbeats that tgx2 and tgx3 wrote less than three minutes ago.
+    describe: On tgx1 the shared volume shows the heartbeats that tgx2, tgx3 and tgx4 wrote less than three minutes ago.
     purpose: Shows that changes made on the other servers actually arrive on tgx1.
     request: {signal: agent}
     assert:
       - {that: heartbeats.tgx2, lt: 180, label: "tgx2's heartbeat file, as tgx1 sees it, is younger than 180 s"}
       - {that: heartbeats.tgx3, lt: 180, label: "tgx3's heartbeat file, as tgx1 sees it, is younger than 180 s"}
+      - {that: heartbeats.tgx4, lt: 180, label: "tgx4's heartbeat file, as tgx1 sees it, is younger than 180 s"}
     inv_ids: [gl-replication-heartbeat, gl-mount]
 
   - id: gluster-replication-tgx2
     kind: host
     every: 5m
     via: ["agent:tgx2"]
-    describe: On tgx2 the shared volume shows the heartbeats that tgx1 and tgx3 wrote less than three minutes ago.
+    describe: On tgx2 the shared volume shows the heartbeats that tgx1, tgx3 and tgx4 wrote less than three minutes ago.
     purpose: Shows that changes made on the other servers actually arrive on tgx2.
     request: {signal: agent}
     assert:
       - {that: heartbeats.tgx1, lt: 180, label: "tgx1's heartbeat file, as tgx2 sees it, is younger than 180 s"}
       - {that: heartbeats.tgx3, lt: 180, label: "tgx3's heartbeat file, as tgx2 sees it, is younger than 180 s"}
+      - {that: heartbeats.tgx4, lt: 180, label: "tgx4's heartbeat file, as tgx2 sees it, is younger than 180 s"}
     inv_ids: [gl-replication-heartbeat, gl-mount]
 
   - id: gluster-replication-tgx3
     kind: host
     every: 5m
     via: ["agent:tgx3"]
-    describe: On tgx3 the shared volume shows the heartbeats that tgx1 and tgx2 wrote less than three minutes ago.
+    describe: On tgx3 the shared volume shows the heartbeats that tgx1, tgx2 and tgx4 wrote less than three minutes ago.
     purpose: Shows that changes made on the other servers actually arrive on tgx3 (it diverged on 2026-12-01).
     request: {signal: agent}
     assert:
       - {that: heartbeats.tgx1, lt: 180, label: "tgx1's heartbeat file, as tgx3 sees it, is younger than 180 s"}
       - {that: heartbeats.tgx2, lt: 180, label: "tgx2's heartbeat file, as tgx3 sees it, is younger than 180 s"}
+      - {that: heartbeats.tgx4, lt: 180, label: "tgx4's heartbeat file, as tgx3 sees it, is younger than 180 s"}
+    inv_ids: [gl-replication-heartbeat, gl-mount]
+
+  - id: gluster-replication-tgx4
+    kind: host
+    every: 5m
+    via: ["agent:tgx4"]
+    describe: On tgx4 the shared volume shows the heartbeats that tgx1, tgx2 and tgx3 wrote less than three minutes ago.
+    purpose: Shows that changes made on the brick nodes actually arrive through tgx4's client mount.
+    request: {signal: agent}
+    assert:
+      - {that: heartbeats.tgx1, lt: 180, label: "tgx1's heartbeat file, as tgx4 sees it, is younger than 180 s"}
+      - {that: heartbeats.tgx2, lt: 180, label: "tgx2's heartbeat file, as tgx4 sees it, is younger than 180 s"}
+      - {that: heartbeats.tgx3, lt: 180, label: "tgx3's heartbeat file, as tgx4 sees it, is younger than 180 s"}
     inv_ids: [gl-replication-heartbeat, gl-mount]
