@@ -38,12 +38,12 @@ checks:
   - id: swarm-peer-ports
     kind: host
     every: 5m
-    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3"]
-    describe: Each node reaches the other two on the swarm, gossip, Gluster and HTTPS ports.
+    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3", "agent:tgx4"]
+    describe: Each node reaches the others on the ports they serve (gossip everywhere; swarm raft and HTTPS on the managers; Gluster on the brick nodes).
     purpose: The servers must reach each other, or storage and failover stop working.
     request: {signal: peer}
     assert:
-      - {that: peer.all_ok, eq: true, label: "ports 2377, 7946, 24007 and 443 connect on both other nodes"}
+      - {that: peer.all_ok, eq: true, label: "every expected port connects on every other node (tgx4 serves only 7946)"}
       - {that: peer.ports.2377.ok, eq: true, label: "swarm raft port 2377"}
       - {that: peer.ports.443.ok, eq: true, label: "the peer's proxy answers on 443"}
     inv_ids: [ctl-peer-ports, gl-processes-ports]
@@ -51,7 +51,7 @@ checks:
   - id: swarm-agents
     kind: host
     every: 5m
-    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3"]
+    via: ["agent:tgx1", "agent:tgx2", "agent:tgx3", "agent:tgx4"]
     describe: The monitoring agent on each node answers with fresh data and sees the monitor core's heartbeat.
     purpose: The monitor's helpers on each server must report in, or server problems go unseen.
     request: {signal: agent}

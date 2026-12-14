@@ -54,13 +54,13 @@ CREDENTIAL_RE = re.compile(
     r"\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|hooks\.slack\.com/services/"
     r"|hc-ping\.com/[A-Za-z0-9]|\bxox[abposr]-[A-Za-z0-9-]{10,}|PRIVATE KEY-----"
     r"|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{2,}\.")
-ALLOWED_IPS = {"81.169.246.233", "85.214.252.63", "81.169.200.64", "1.1.1.1", "9.9.9.9", "8.8.8.8",
-               "127.0.0.1"}
+ALLOWED_IPS = {"81.169.246.233", "85.214.252.63", "81.169.200.64", "85.214.98.125",
+               "1.1.1.1", "9.9.9.9", "8.8.8.8", "127.0.0.1"}
 
 TargetClass = Literal["service", "data", "cron", "backup", "infra", "security", "pipeline"]
 Criticality = Literal["high", "medium", "low", "muted"]
 Via = Literal["public", "tgx1", "tgx2", "tgx3", "core",
-              "agent:tgx1", "agent:tgx2", "agent:tgx3"]
+              "agent:tgx1", "agent:tgx2", "agent:tgx3", "agent:tgx4"]
 
 
 class Check(BaseModel):

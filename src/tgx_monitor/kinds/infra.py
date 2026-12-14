@@ -44,7 +44,7 @@ from typing import Any
 from ..assertions import parse_duration
 from ..catalogue import Check
 from ..docker import TERMINAL_STATES, DockerAPI, DockerError, node_alias, parse_ts, split_log
-from ..http import NODES
+from ..http import MANAGER_NODES
 from ..model import Call, Observation, iso
 from ..redact import redact_text
 from .base import Context, Kind, register
@@ -277,9 +277,11 @@ async def _local_images(api: DockerAPI, req: dict[str, Any], calls: list[Call],
                         now: dt.datetime) -> dict[str, Any]:
     """Images missing on some node, and among them the ones no registry can supply (local
     builds): those are the services that end in "No such image" when rescheduled onto a
-    node without the image. Every node in ``NODES`` counts unless ``nodes`` narrows it."""
+    node without the image. Every manager node counts unless ``nodes`` says otherwise; tgx4
+    (a worker for light stateless services) pulls what lands there, so it only counts when
+    named."""
     eps = await api.endpoints(calls)
-    want = req.get("nodes") or list(NODES)
+    want = req.get("nodes") or list(MANAGER_NODES)
     if any(n not in eps for n in want):
         raise DockerError(f"need the proxy on {want}, answering: {sorted(eps) or 'none'}")
     index = {n: _image_index(await api.images(n, calls=calls)) for n in want}
