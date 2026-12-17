@@ -11,7 +11,8 @@ public_summary: Every Monday a cluster job rebuilds the Builder's suggestion dat
 links:
   - https://molaop-builder.vhp4safety.nl/get_data_versions
 # cronjobs_molaop-builder-refresh-corpora (0 4 * * 1) logs a SOURCE / DEPLOYED / UPSTREAM
-# table and "Rebuild failed for: ..." on errors; cronjobs_molaop-builder-apply-corpus
+# table and "Rebuild failed for: ..." on errors. It asks a source that does not answer again
+# for just under two hours, hence the long grace; cronjobs_molaop-builder-apply-corpus
 # (0 3 * * 2) restarts the Builder only when the refresh left a marker.
 # The static snapshots and the marker file need a read-only mount of the Builder's
 # data directory (alias molaop-builder-data, not yet in stack.yml): until it exists
@@ -25,7 +26,7 @@ checks:
     purpose: This weekly job keeps the Builder's suggestions up to date; if it stops, they go stale.
     request:
       service: cronjobs_molaop-builder-refresh-corpora
-      grace: 30m
+      grace: 150m
     assert:
       - {that: schedule, eq: "0 4 * * 1", label: "scheduled Mondays 04:00 UTC"}
       - {that: ran, eq: true}
@@ -40,7 +41,7 @@ checks:
     purpose: Catches a weekly update that failed for one of the data sources.
     request:
       service: cronjobs_molaop-builder-refresh-corpora
-      grace: 30m
+      grace: 150m
       marker_re: 'Rebuild failed for: (.*)'
     assert:
       - {that: marker_found, eq: false, label: "no 'Rebuild failed for:' line"}
@@ -55,7 +56,7 @@ checks:
     purpose: Catches a data source the weekly update could not reach.
     request:
       service: cronjobs_molaop-builder-refresh-corpora
-      grace: 30m
+      grace: 150m
       marker_re: '^.*?\b([a-z_]+)\s+\S+\s+\S+\s+upstream unavailable'
     assert:
       - {that: marker_found, eq: false, warn: true, label: "no source logged 'upstream unavailable'"}
@@ -69,7 +70,7 @@ checks:
     purpose: Makes sure Reactome suggestions are based on the current Reactome release.
     request:
       service: cronjobs_molaop-builder-refresh-corpora
-      grace: 30m
+      grace: 150m
       marker_re: '\breactome\s+\S+\s+\S+\s+(current|DRIFTED)\b'
     assert:
       - {that: marker_found, eq: true, label: "reactome row says current or DRIFTED (rebuilt), not upstream unavailable"}
@@ -85,7 +86,7 @@ checks:
     # longer show what the corpus was built from; the refresh job's own table does.
     request:
       service: cronjobs_molaop-builder-refresh-corpora
-      grace: 30m
+      grace: 150m
       marker_re: '\bgene_ontology\s+\S+\s+\S+\s+(current|DRIFTED)\b'
     assert:
       - {that: marker_found, eq: true, label: "gene_ontology row says current or DRIFTED (rebuilt), not upstream unavailable"}
@@ -101,7 +102,7 @@ checks:
     # was always equal. The refresh job's table compares deployed with upstream.
     request:
       service: cronjobs_molaop-builder-refresh-corpora
-      grace: 30m
+      grace: 150m
       marker_re: '\bwikipathways\s+\S+\s+\S+\s+(current|DRIFTED)\b'
     assert:
       - {that: marker_found, eq: true, label: "wikipathways row says current or DRIFTED (rebuilt), not upstream unavailable"}
