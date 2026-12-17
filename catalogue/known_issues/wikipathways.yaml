@@ -22,3 +22,18 @@
     statistics. It gets the named-graph layout with the reload of 2026-12-12.
   owner: marvinm2
   until: "2026-12-13"
+- target: job-wikipathways-reload
+  check: job-wikipathways-reload-ran
+  reason: >-
+    The run of 2026-12-12 failed on the broken December RDF files. The reload was repeated by hand on
+    2026-12-17 and release 20261210 is live, but that run was not recorded here. The next scheduled run
+    is 2027-01-12.
+  owner: marvinm2
+  until: "2027-01-12"
+- target: job-wikipathways-reload
+  check: job-wikipathways-reload-triples
+  reason: >-
+    Reads its count from the same recorded run of 2026-12-12, which stopped before loading. The live
+    endpoint serves release 20261210.
+  owner: marvinm2
+  until: "2027-01-12"
