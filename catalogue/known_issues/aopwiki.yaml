@@ -5,6 +5,6 @@
     Planned drop. Release 2026.12.20 writes cross-references as SKOS tiers instead of owl:sameAs
     (AOPWikiRDF#170) and keeps only reviewed UniProt entries, so the data graph goes from 509,530 to
     about 457,000 triples (-10%), past the 5% drop guard over 7 days. The other assertions of this
-    check still hold. Alerts again after the 7-day window has passed.
+    check still hold. The date covers a reload up to the scheduled one of 2026-12-27 plus the 7-day window.
   owner: marvinm2
-  until: "2026-12-28"
+  until: "2027-01-04"
