@@ -33,6 +33,12 @@ log = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 1
 
+# Nightly retention works in short transactions so the event loop, which needs the store
+# lock for every result it saves, never waits long (see Store.rollup_and_prune).
+PRUNE_BATCH = 2000      # rows per DELETE transaction
+VACUUM_STEP = 256       # pages per incremental_vacuum step (1 MiB)
+PRUNE_PAUSE_S = 0.05    # lock released this long between steps
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 
@@ -233,43 +239,101 @@ class Store:
                      (iso(), who, action, detail))
 
     # ------------------------------------------------------------------ maintenance
-    def rollup_and_prune(self, now: dt.datetime | None = None) -> dict[str, int]:
+    def rollup_and_prune(self, now: dt.datetime | None = None,
+                         since: dt.datetime | None = None, batch: int = PRUNE_BATCH,
+                         pause: float = PRUNE_PAUSE_S) -> dict[str, int]:
+        """Nightly rollups, then retention, in many short transactions.
+
+        Every step takes the store lock, which the event loop needs for each result it
+        saves. One long transaction stalled the loop past the health check: on 2026-12-17
+        retention first had a whole day to delete (~60k results, ~170k metrics, ~85 MB of
+        pages to journal and then vacuum on Gluster), core was killed before it committed,
+        and every restart tried again 20 minutes after boot, for four days. Now each step
+        holds the lock for at most ``batch`` rows or ``VACUUM_STEP`` pages and then lets go
+        for ``pause`` seconds, and a killed run keeps what it already committed.
+
+        Rollups cover whole UTC days from ``since`` (the night before the last completed
+        one, so nights that were missed are caught up) or two days back, whichever is
+        earlier, through today. A window starting mid-day made INSERT OR REPLACE overwrite
+        a finished day with the part of it inside the window.
+        """
         now = now or utcnow()
         cutoff_raw = iso(now - dt.timedelta(days=35))
         cutoff_ev = iso(now - dt.timedelta(days=90))
         cutoff_hour = iso(now - dt.timedelta(days=400))
-        stats: dict[str, int] = {}
-        with self.transaction() as db:
-            for table, width in (("rollup_hourly", 13), ("rollup_daily", 10)):
-                col = "hour" if table == "rollup_hourly" else "day"
-                db.execute(
-                    f"INSERT OR REPLACE INTO {table}(probe_id,{col},n,ok,failed,unknown,p50_ms) "
-                    f"SELECT probe_id, substr(started_at,1,{width}) AS b, COUNT(*), "
-                    "SUM(status='ok'), SUM(status='failed'), SUM(status='unknown'), "
-                    "AVG(duration_ms) FROM results INDEXED BY results_ts WHERE started_at >= ? "
-                    "GROUP BY probe_id, b",
-                    (iso(now - dt.timedelta(days=2)),))
-            stats["results"] = db.execute("DELETE FROM results WHERE started_at < ?",
-                                          (cutoff_raw,)).rowcount
+        first = min(now - dt.timedelta(days=2), since or now)
+        first = max(first, now - dt.timedelta(days=34))  # older raw rows may be pruned
+        day = first.replace(hour=0, minute=0, second=0, microsecond=0)
+        while day <= now:
+            nxt = day + dt.timedelta(days=1)
+            with self.transaction() as db:
+                for table, width in (("rollup_hourly", 13), ("rollup_daily", 10)):
+                    col = "hour" if table == "rollup_hourly" else "day"
+                    db.execute(
+                        f"INSERT OR REPLACE INTO {table}(probe_id,{col},n,ok,failed,unknown,"
+                        f"p50_ms) SELECT probe_id, substr(started_at,1,{width}) AS b, "
+                        "COUNT(*), SUM(status='ok'), SUM(status='failed'), "
+                        "SUM(status='unknown'), AVG(duration_ms) FROM results "
+                        "INDEXED BY results_ts WHERE started_at >= ? AND started_at < ? "
+                        "GROUP BY probe_id, b", (iso(day), iso(nxt)))
+            day = nxt
+            time.sleep(pause)
+        stats = {
+            "results": self._delete_batched(
+                "DELETE FROM results WHERE rowid IN (SELECT rowid FROM results "
+                "INDEXED BY results_ts WHERE started_at < ? LIMIT ?)", (cutoff_raw,),
+                batch, pause),
             # metrics and evidence have no index on their time column, and a plain
-            # DELETE ... WHERE ts < ? read the whole table under the store lock every night
-            # (the prune took ~25 s while deleting nothing, 2026-12). Rows arrive in time
-            # order, so only rowids below the first one still kept can go; the time test
-            # stays, so a late straggler waits for a later night instead of being lost.
-            stats["metrics"] = db.execute(
-                "DELETE FROM metrics WHERE rowid < COALESCE((SELECT rowid FROM metrics "
-                "WHERE ts >= ? ORDER BY rowid LIMIT 1), (SELECT MAX(rowid) + 1 FROM metrics)) "
-                "AND ts < ?", (cutoff_raw, cutoff_raw)).rowcount
-            stats["evidence"] = db.execute(
-                "DELETE FROM evidence WHERE result_id < COALESCE((SELECT result_id FROM "
-                "evidence WHERE created_at >= ? ORDER BY result_id LIMIT 1), "
-                "(SELECT MAX(result_id) + 1 FROM evidence)) AND created_at < ?",
-                (cutoff_ev, cutoff_ev)).rowcount
-            stats["rollup_hourly"] = db.execute("DELETE FROM rollup_hourly WHERE hour < ?",
-                                                (cutoff_hour[:13],)).rowcount
-        with self._lock:  # the pragma runs one step per row fetched: drain it
-            self._db.execute("PRAGMA incremental_vacuum").fetchall()
+            # DELETE ... WHERE ts < ? read the whole table under the store lock every
+            # night (~25 s while deleting nothing, 2026-12). Rows arrive in time order, so
+            # only rowids below the first one still kept can go; the time test stays, so a
+            # late straggler waits for a later night instead of being lost.
+            "metrics": self._delete_batched(
+                "DELETE FROM metrics WHERE rowid IN (SELECT rowid FROM metrics WHERE "
+                "rowid < ? AND ts < ? ORDER BY rowid LIMIT ?)",
+                (self._first_kept("SELECT rowid FROM metrics WHERE ts >= ? ORDER BY rowid "
+                                  "LIMIT 1", "SELECT MAX(rowid) + 1 FROM metrics",
+                                  cutoff_raw), cutoff_raw), batch, pause),
+            "evidence": self._delete_batched(
+                "DELETE FROM evidence WHERE result_id IN (SELECT result_id FROM evidence "
+                "WHERE result_id < ? AND created_at < ? ORDER BY result_id LIMIT ?)",
+                (self._first_kept("SELECT result_id FROM evidence WHERE created_at >= ? "
+                                  "ORDER BY result_id LIMIT 1",
+                                  "SELECT MAX(result_id) + 1 FROM evidence", cutoff_ev),
+                 cutoff_ev), batch, pause),
+            "rollup_hourly": self._delete_batched(
+                "DELETE FROM rollup_hourly WHERE rowid IN (SELECT rowid FROM rollup_hourly "
+                "WHERE hour < ? LIMIT ?)", (cutoff_hour[:13],), batch, pause),
+        }
+        # Give freed pages back to the file a few at a time: one incremental_vacuum
+        # moves every free page in a single write transaction.
+        while True:
+            with self._lock:
+                if not self._db.execute("PRAGMA freelist_count").fetchone()[0]:
+                    break
+                self._db.execute(f"PRAGMA incremental_vacuum({VACUUM_STEP})").fetchall()
+            time.sleep(pause)
         return stats
+
+    def _first_kept(self, sql: str, fallback: str, cutoff: str) -> int:
+        with self._lock:
+            row = self._db.execute(sql, (cutoff,)).fetchone()
+            if row is None:
+                row = self._db.execute(fallback).fetchone()
+        return int(row[0] or 0)
+
+    def _delete_batched(self, sql: str, params: tuple[Any, ...], batch: int,
+                        pause: float) -> int:
+        """Run ``sql`` (which ends in ``LIMIT ?``) in transactions of ``batch`` rows,
+        sleeping ``pause`` seconds between them, until a pass deletes fewer."""
+        total = 0
+        while True:
+            with self.transaction() as db:
+                n = db.execute(sql, (*params, batch)).rowcount
+            total += n
+            if n < batch:
+                return total
+            time.sleep(pause)
 
     def backup_to(self, dest: Path, scratch: Path | None = None,
                   copy_rate: float | None = None) -> dict[str, Any]:
