@@ -265,18 +265,30 @@ class Store:
         first = max(first, now - dt.timedelta(days=34))  # older raw rows may be pruned
         day = first.replace(hour=0, minute=0, second=0, microsecond=0)
         while day <= now:
-            nxt = day + dt.timedelta(days=1)
-            with self.transaction() as db:
-                for table, width in (("rollup_hourly", 13), ("rollup_daily", 10)):
-                    col = "hour" if table == "rollup_hourly" else "day"
+            # Hourly rows one hour per transaction (a whole day's ~55k results read in one
+            # transaction still stalled the loop on Gluster, 2026-12-20), then the day's
+            # row from its hourly rows, which is cheap.
+            for h in range(24):
+                start = day + dt.timedelta(hours=h)
+                if start > now:
+                    break
+                with self.transaction() as db:
                     db.execute(
-                        f"INSERT OR REPLACE INTO {table}(probe_id,{col},n,ok,failed,unknown,"
-                        f"p50_ms) SELECT probe_id, substr(started_at,1,{width}) AS b, "
-                        "COUNT(*), SUM(status='ok'), SUM(status='failed'), "
-                        "SUM(status='unknown'), AVG(duration_ms) FROM results "
-                        "INDEXED BY results_ts WHERE started_at >= ? AND started_at < ? "
-                        "GROUP BY probe_id, b", (iso(day), iso(nxt)))
-            day = nxt
+                        "INSERT OR REPLACE INTO rollup_hourly(probe_id,hour,n,ok,failed,"
+                        "unknown,p50_ms) SELECT probe_id, substr(started_at,1,13), COUNT(*), "
+                        "SUM(status='ok'), SUM(status='failed'), SUM(status='unknown'), "
+                        "AVG(duration_ms) FROM results INDEXED BY results_ts "
+                        "WHERE started_at >= ? AND started_at < ? GROUP BY probe_id",
+                        (iso(start), iso(start + dt.timedelta(hours=1))))
+                time.sleep(pause)
+            with self.transaction() as db:
+                db.execute(
+                    "INSERT OR REPLACE INTO rollup_daily(probe_id,day,n,ok,failed,unknown,"
+                    "p50_ms) SELECT probe_id, substr(hour,1,10), SUM(n), SUM(ok), SUM(failed), "
+                    "SUM(unknown), SUM(p50_ms * n) / SUM(n) FROM rollup_hourly "
+                    "WHERE hour >= ? AND hour < ? GROUP BY probe_id",
+                    (iso(day)[:13], iso(day + dt.timedelta(days=1))[:13]))
+            day += dt.timedelta(days=1)
             time.sleep(pause)
         stats = {
             "results": self._delete_batched(
@@ -291,15 +303,12 @@ class Store:
             "metrics": self._delete_batched(
                 "DELETE FROM metrics WHERE rowid IN (SELECT rowid FROM metrics WHERE "
                 "rowid < ? AND ts < ? ORDER BY rowid LIMIT ?)",
-                (self._first_kept("SELECT rowid FROM metrics WHERE ts >= ? ORDER BY rowid "
-                                  "LIMIT 1", "SELECT MAX(rowid) + 1 FROM metrics",
-                                  cutoff_raw), cutoff_raw), batch, pause),
+                (self._first_kept("metrics", "rowid", "ts", cutoff_raw), cutoff_raw),
+                batch, pause),
             "evidence": self._delete_batched(
                 "DELETE FROM evidence WHERE result_id IN (SELECT result_id FROM evidence "
                 "WHERE result_id < ? AND created_at < ? ORDER BY result_id LIMIT ?)",
-                (self._first_kept("SELECT result_id FROM evidence WHERE created_at >= ? "
-                                  "ORDER BY result_id LIMIT 1",
-                                  "SELECT MAX(result_id) + 1 FROM evidence", cutoff_ev),
+                (self._first_kept("evidence", "result_id", "created_at", cutoff_ev),
                  cutoff_ev), batch, pause),
             "rollup_hourly": self._delete_batched(
                 "DELETE FROM rollup_hourly WHERE rowid IN (SELECT rowid FROM rollup_hourly "
@@ -315,12 +324,30 @@ class Store:
             time.sleep(pause)
         return stats
 
-    def _first_kept(self, sql: str, fallback: str, cutoff: str) -> int:
+    def _first_kept(self, table: str, key: str, ts: str, cutoff: str) -> int:
+        """The first ``key`` whose row is not older than ``cutoff``, by binary search over
+        the key (rows arrive in time order). A scan to it read every old row under the
+        lock: ~700k metrics rows after four missed nights. A late straggler can sit on
+        either side; the delete still tests the time, so it is never removed early."""
+        def at(k: int) -> str | None:
+            with self._lock:
+                row = self._db.execute(f"SELECT {ts} FROM {table} WHERE {key} >= ? "
+                                       f"ORDER BY {key} LIMIT 1", (k,)).fetchone()
+            return None if row is None else row[0]
+
         with self._lock:
-            row = self._db.execute(sql, (cutoff,)).fetchone()
-            if row is None:
-                row = self._db.execute(fallback).fetchone()
-        return int(row[0] or 0)
+            lo, hi = self._db.execute(f"SELECT MIN({key}), MAX({key}) FROM {table}").fetchone()
+        if lo is None:
+            return 0
+        hi += 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            t = at(mid)
+            if t is None or t >= cutoff:
+                hi = mid
+            else:
+                lo = mid + 1
+        return int(lo)
 
     def _delete_batched(self, sql: str, params: tuple[Any, ...], batch: int,
                         pause: float) -> int:

@@ -185,8 +185,9 @@ def test_prune_runs_in_short_transactions_and_keeps_what_it_committed(store, mon
     txs.clear()
     assert store.rollup_and_prune(NOW, batch=2, pause=0)["results"] == 3
     assert store.one("SELECT COUNT(*) AS n FROM results")["n"] == 0
-    # 3 rollup days + 2 results batches + one each for metrics, evidence, rollup_hourly
-    assert len(txs) == 3 + 2 + 3
+    # per rollup day 24 hourly (12:00 today: 13) + 1 daily, 2 results batches, then one
+    # each for metrics, evidence and rollup_hourly
+    assert len(txs) == (25 + 25 + 14) + 2 + 3
 
 
 def test_rollup_counts_whole_days_and_catches_up_missed_nights(store):
