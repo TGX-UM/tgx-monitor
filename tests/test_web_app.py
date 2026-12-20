@@ -90,6 +90,18 @@ def test_check_page_explains(tmp_path):
     assert "email" in html and "250" in html  # the delivery log
 
 
+def test_incident_page_from_the_alert_link(tmp_path):
+    # #55: the "Details" link in every issue (/incidents/<key>) had no route: 404.
+    app, _, _ = make_app(tmp_path)
+    c = client(app)
+    login(c, "alice")
+    html = c.get("/incidents/svc-a-1").text
+    assert "svc-a-up@public" in html and 'href="/check/svc-a-up@public"' in html
+    assert "found " in html  # the check's last summary
+    assert c.get("/incidents/nope").status_code == 404
+    assert 'href="/incidents/svc-a-1"' in c.get("/incidents").text
+
+
 def test_silences_follow_ownership(tmp_path):
     app, store, _ = make_app(tmp_path)
     c = client(app)

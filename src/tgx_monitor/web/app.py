@@ -351,6 +351,26 @@ def _incidents(store: Store, cat: Catalogue, now: dt.datetime) -> dict[str, Any]
     return {"open": _open_incidents(store), "closed": closed}
 
 
+def _incident(store: Store, cat: Catalogue, now: dt.datetime, key: str) -> dict[str, Any]:
+    """One incident by the key its alerts link to, with what each failing check last
+    found (the "Details" link in every issue pointed here and was a 404, #55)."""
+    row = store.one("SELECT * FROM incidents WHERE key=? ORDER BY id DESC LIMIT 1", (key,))
+    if row is None:
+        return {}
+    row["failing"] = _json(row.get("failing"), [])
+    row["blocked"] = _json(row.get("blocked"), [])
+    checks = []
+    for pid in row["failing"]:
+        st = store.one("SELECT r.summary, r.started_at, r.status FROM probe_state p "
+                       "JOIN results r ON r.id = p.last_result_id WHERE p.probe_id=?", (pid,))
+        probe = _probe(cat, pid)
+        checks.append({"pid": pid, "describe": (probe[2].describe or probe[2].id) if probe else pid,
+                       "summary": (st or {}).get("summary") or "",
+                       "status": (st or {}).get("status") or "unknown",
+                       "at": (st or {}).get("started_at")})
+    return {"inc": row, "checks": checks}
+
+
 def _outbox(store: Store, cat: Catalogue, now: dt.datetime) -> dict[str, Any]:
     q = "SELECT * FROM outbox WHERE {} ORDER BY created_at DESC LIMIT 100"
     out = {"pending": store.query(q.format("sent_at IS NULL AND dead=0")),
@@ -516,6 +536,13 @@ async def evidence_download(request: Request) -> Response:
 
 async def incidents_page(request: Request) -> Response:
     return _page(request, "incidents.html", title="Incidents", **await _data(request, _incidents))
+
+
+async def incident_page(request: Request) -> Response:
+    d = await _data(request, _incident, request.path_params["key"])
+    if not d:
+        return _not_found(request, "incident")
+    return _page(request, "incident.html", title=f"Incident {d['inc']['key']}", **d)
 
 
 async def outbox_page(request: Request) -> Response:
@@ -700,6 +727,7 @@ def create_private_app(store: Store, catalogue: Catalogue, *,
         Route("/check/{pid}", check_page),
         Route("/check/{pid}/evidence/{rid:int}", evidence_download),
         Route("/incidents", incidents_page),
+        Route("/incidents/{key}", incident_page),
         Route("/outbox", outbox_page),
         Route("/silences", silences_page),
         Route("/silences/new", silence_create, methods=["POST"]),
