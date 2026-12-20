@@ -31,7 +31,7 @@ checks:
     request: {url: "http://ingredient-smiles.cloud.vhp4safety.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, eq: "https://ingredient-smiles.cloud.vhp4safety.nl/"}
+      - {that: headers.location, eq: "https://ingredient-smiles.cloud.vhp4safety.nl/", label: "redirects to https://ingredient-smiles.cloud.vhp4safety.nl/"}
     inv_ids: [ism-presence-tls]
   - id: ism-tls
     kind: tls
@@ -43,7 +43,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: ingredient-smiles.cloud.vhp4safety.nl}
+      - {that: san, has: ingredient-smiles.cloud.vhp4safety.nl, label: "certificate covers ingredient-smiles.cloud.vhp4safety.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [ism-presence-tls]
@@ -55,9 +55,9 @@ checks:
     request: {url: "https://ingredient-smiles.cloud.vhp4safety.nl/healthz", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status, eq: ok}
+      - {that: json.status, eq: ok, label: "health status ok"}
       - {that: json.ingredient_count, gte: 412, label: "≥ 412 ingredients (434 at the last build)"}
-      - {that: json.built_at, matches: '^\d{4}-\d{2}-\d{2}T'}
+      - {that: json.built_at, matches: '^\d{4}-\d{2}-\d{2}T', label: "cache build time is an ISO timestamp"}
     inv_ids: [ism-healthz]
   - id: ism-mariadistel
     kind: roundtrip
@@ -69,11 +69,11 @@ checks:
       steps: [{url: "https://ingredient-smiles.cloud.vhp4safety.nl/download.csv?q=mariadistel"}]
     assert:
       - {that: status, eq: 200}
-      - {that: last.headers.content-type, contains: text/csv}
-      - {that: last.first_line, matches: '^﻿?Dutch name,Latin name,KNApSAcK ID,Wikidata QID,Src,SMILES\r?$'}
+      - {that: last.headers.content-type, contains: text/csv, label: "lookup served as text/csv"}
+      - {that: last.first_line, matches: '^﻿?Dutch name,Latin name,KNApSAcK ID,Wikidata QID,Src,SMILES\r?$', label: "CSV header Dutch name, Latin name, ..., SMILES"}
       - {that: last.lines, gte: 51, label: "≥ 50 constituents plus the header"}
-      - {that: last.body, contains: Silybum marianum}
-      - {that: last.body, contains: C00000674}
+      - {that: last.body, contains: Silybum marianum, label: "result has Silybum marianum"}
+      - {that: last.body, contains: C00000674, label: "result has KNApSAcK C00000674"}
       - {that: last.body, not_matches: ',\r?$', label: "no row with an empty SMILES"}
     inv_ids: [ism-mariadistel-known-answer]
   - id: ism-replicas

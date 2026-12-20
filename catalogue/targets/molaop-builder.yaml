@@ -25,7 +25,7 @@ checks:
     request: {url: "https://molaop-builder.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "Molecular AOP Builder"}
+      - {that: body, contains: "Molecular AOP Builder", label: "page shows 'Molecular AOP Builder'"}
       - {that: latency_ms, lt: 3000, warn: true}
     inv_ids: [mb-presence-tls]
   - id: mb-http-redirect
@@ -36,7 +36,7 @@ checks:
     request: {url: "http://molaop-builder.vhp4safety.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, eq: "https://molaop-builder.vhp4safety.nl/"}
+      - {that: headers.location, eq: "https://molaop-builder.vhp4safety.nl/", label: "redirects to https://molaop-builder.vhp4safety.nl/"}
     inv_ids: [mb-presence-tls]
   - id: mb-tls
     kind: tls
@@ -48,7 +48,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: molaop-builder.vhp4safety.nl}
+      - {that: san, has: molaop-builder.vhp4safety.nl, label: "certificate covers molaop-builder.vhp4safety.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [mb-presence-tls]
@@ -60,23 +60,23 @@ checks:
     request: {url: "https://molaop-builder.vhp4safety.nl/health", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status, eq: healthy}
-      - {that: json.services.database, eq: true}
-      - {that: json.services.embeddings_ok, eq: true}
-      - {that: json.services.oauth, eq: true}
-      - {that: json.services.services.mapping_model, eq: true}
-      - {that: json.services.services.proposal_model, eq: true}
-      - {that: json.services.services.pathway_suggestion_service, eq: true}
-      - {that: json.services.services.go_suggestion_service, eq: true}
-      - {that: json.services.services.degraded_embedding_artifacts, len_eq: 0}
+      - {that: json.status, eq: healthy, label: "health status is 'healthy'"}
+      - {that: json.services.database, eq: true, label: "database reported working"}
+      - {that: json.services.embeddings_ok, eq: true, label: "embeddings reported working"}
+      - {that: json.services.oauth, eq: true, label: "OAuth login reported working"}
+      - {that: json.services.services.mapping_model, eq: true, label: "mapping model reported working"}
+      - {that: json.services.services.proposal_model, eq: true, label: "proposal model reported working"}
+      - {that: json.services.services.pathway_suggestion_service, eq: true, label: "pathway suggestion service reported working"}
+      - {that: json.services.services.go_suggestion_service, eq: true, label: "GO suggestion service reported working"}
+      - {that: json.services.services.degraded_embedding_artifacts, len_eq: 0, label: "no degraded embedding artifacts"}
       # Warn only: a mapped Key Event drops out of the snapshot when AOP-Wiki authors take it out of
       # every AOP (AOPs 624-629 were rewritten on 2026-11-25). That is content drift upstream, not an outage.
       # Mappings are KE-centric and stay when their KE leaves all AOPs, so known orphans are allowlisted:
       # 1419 (deleted), and 134, 1306, 2405, 2408, 2410, 2412 (left AOPs 624-629 on 2026-11-25).
       - {that: json.services.services.ke_snapshot.missing_from_snapshot, not_matches: "KE (?!(?:1419|134|1306|2405|2408|2410|2412)\\b)\\d+", warn: true,
          label: "no Key Event missing from the snapshot except the allowlisted KEs 1419, 134, 1306, 2405, 2408, 2410, 2412"}
-      - {that: json.version, matches: '^\d+\.\d+\.\d+$'}
-      - {that: json.build, matches: '^[0-9a-f]{7,40}$'}
+      - {that: json.version, matches: '^\d+\.\d+\.\d+$', label: "version is x.y.z"}
+      - {that: json.build, matches: '^[0-9a-f]{7,40}$', label: "build is a git commit hash"}
     inv_ids: [mb-health-deep]
   - id: mb-api-v1-totals
     kind: roundtrip
@@ -101,14 +101,14 @@ checks:
       - {that: steps.1.json.pagination.total, gte: 340, label: "GO mappings ≥ 340"}
       - {that: steps.2.json.pagination.total, gte: 12, label: "Reactome mappings ≥ 12"}
       - {that: steps.3.json.pagination.total, gte: 352, label: "mapped AOPs ≥ 352"}
-      - {that: steps.0.json.pagination.total, max_drop_pct: 3, window: 7d}
-      - {that: steps.1.json.pagination.total, max_drop_pct: 3, window: 7d}
-      - {that: steps.3.json.pagination.total, max_drop_pct: 3, window: 7d}
-      - {that: steps.0.json.data.0.uuid, exists: true}
-      - {that: steps.0.json.data.0.pathway_id, matches: '^WP\d+$'}
-      - {that: steps.0.json.data.0.confidence_level, in: [low, medium, high]}
-      - {that: steps.1.json.data.0.go_term_id, matches: '^GO:\d{7}$'}
-      - {that: steps.2.json.data.0.reactome_id, matches: '^R-HSA-\d+$'}
+      - {that: steps.0.json.pagination.total, max_drop_pct: 3, window: 7d, label: "WikiPathways mappings down ≤ 3% from the 7-day median"}
+      - {that: steps.1.json.pagination.total, max_drop_pct: 3, window: 7d, label: "GO mappings down ≤ 3% from the 7-day median"}
+      - {that: steps.3.json.pagination.total, max_drop_pct: 3, window: 7d, label: "mapped AOPs down ≤ 3% from the 7-day median"}
+      - {that: steps.0.json.data.0.uuid, exists: true, label: "first WikiPathways mapping has a uuid"}
+      - {that: steps.0.json.data.0.pathway_id, matches: '^WP\d+$', label: "first WikiPathways mapping has a WP id"}
+      - {that: steps.0.json.data.0.confidence_level, in: [low, medium, high], label: "first WikiPathways mapping's confidence is low, medium or high"}
+      - {that: steps.1.json.data.0.go_term_id, matches: '^GO:\d{7}$', label: "first GO mapping has a GO:nnnnnnn id"}
+      - {that: steps.2.json.data.0.reactome_id, matches: '^R-HSA-\d+$', label: "first Reactome mapping has an R-HSA id"}
     inv_ids: [mb-api-v1-shape]
   - id: mb-gmt-ke-wp
     kind: roundtrip
@@ -120,11 +120,11 @@ checks:
       steps: [{url: "https://molaop-builder.vhp4safety.nl/exports/gmt/ke-wp"}]
     assert:
       - {that: status, eq: 200}
-      - {that: last.first_line, matches: '^# molAOP Builder GMT export'}
+      - {that: last.first_line, matches: '^# molAOP Builder GMT export', label: "KE-WP export starts with the provenance header"}
       - {that: last.body, not_matches: '^[^#\n].*\n#', label: "no # line after the first gene set"}
       - {that: last.body, not_matches: '^[^#\t\n][^\t\n]*(\t[^\t\n]*)?$', label: "every gene set has a name, a description and genes"}
       - {that: last.lines, gte: 432, label: "≥ 425 gene sets plus the header"}
-      - {that: last.lines, max_drop_pct: 3, window: 7d}
+      - {that: last.lines, max_drop_pct: 3, window: 7d, label: "KE-WP export lines down ≤ 3% from the 7-day median"}
     inv_ids: [mb-gmt-export-shape]
   - id: mb-gmt-ke-go
     kind: roundtrip
@@ -136,11 +136,11 @@ checks:
       steps: [{url: "https://molaop-builder.vhp4safety.nl/exports/gmt/ke-go"}]
     assert:
       - {that: status, eq: 200}
-      - {that: last.first_line, matches: '^# molAOP Builder GMT export'}
+      - {that: last.first_line, matches: '^# molAOP Builder GMT export', label: "KE-GO export starts with the provenance header"}
       - {that: last.body, not_matches: '^[^#\n].*\n#', label: "no # line after the first gene set"}
       - {that: last.body, not_matches: '^[^#\t\n][^\t\n]*(\t[^\t\n]*)?$', label: "every gene set has a name, a description and genes"}
       - {that: last.lines, gte: 336, label: "≥ 329 gene sets plus the header"}
-      - {that: last.lines, max_drop_pct: 3, window: 7d}
+      - {that: last.lines, max_drop_pct: 3, window: 7d, label: "KE-GO export lines down ≤ 3% from the 7-day median"}
     inv_ids: [mb-gmt-export-shape]
   - id: mb-gmt-ke-reactome
     kind: roundtrip
@@ -152,7 +152,7 @@ checks:
       steps: [{url: "https://molaop-builder.vhp4safety.nl/exports/gmt/ke-reactome"}]
     assert:
       - {that: status, eq: 200}
-      - {that: last.first_line, matches: '^# molAOP Builder GMT export'}
+      - {that: last.first_line, matches: '^# molAOP Builder GMT export', label: "KE-Reactome export starts with the provenance header"}
       - {that: last.body, not_matches: '^[^#\n].*\n#', label: "no # line after the first gene set"}
       - {that: last.body, not_matches: '^[^#\t\n][^\t\n]*(\t[^\t\n]*)?$', label: "every gene set has a name, a description and genes"}
       - {that: last.lines, gte: 19, label: "≥ 12 gene sets plus the header"}

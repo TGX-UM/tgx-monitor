@@ -69,7 +69,7 @@ checks:
     purpose: The checksum lets us prove later that a backup was not damaged.
     request: {mount: hidrive, glob: "aopwiki-dashboard/virtuoso/virtuoso-*.tar.gz.sha256", verify_gzip: false}
     assert:
-      - {that: count, gte: 12}
+      - {that: count, gte: 12, label: "≥ 12 checksum files kept"}
       - {that: newest_age_h, lt: 26}
       - {that: small_count, eq: 0}
     inv_ids: [backup-archive-fresh]
@@ -82,11 +82,11 @@ checks:
     purpose: Catches a backup that left out part of the data.
     request: {mount: hidrive, file: "aopwiki-dashboard/virtuoso/virtuoso-*.manifest", format: kv}
     assert:
-      - {that: exists, eq: true}
-      - {that: age_h, lt: 26}
+      - {that: exists, eq: true, label: "newest manifest exists"}
+      - {that: age_h, lt: 26, label: "newest manifest < 26 h old"}
       - {that: graphs, gte: 38, label: "≥ 38 graphs backed up"}
       - {that: triples, gte: 5600000, label: "≥ 5.6 million triples backed up"}
-      - {that: triples, max_drop_pct: 2, window: 30d}
+      - {that: triples, max_drop_pct: 2, window: 30d, label: "triple count ≤ 2% below the 30-day median"}
     inv_ids: [backup-manifest-vs-live, bad-manifest-shape]
 
   - id: bk-dashboard-verify
@@ -118,6 +118,6 @@ checks:
       grace: 30m
       marker_re: 'Checking virtuoso-(\d{8})-\d{6}\.tar\.gz'
     assert:
-      - {that: marker_found, eq: true}
+      - {that: marker_found, eq: true, label: "log has 'Checking virtuoso-<stamp>.tar.gz'"}
       - {that: marker, max_age: {crit: 8d}, label: "the restored archive is from the past week, not an old leftover"}
     inv_ids: [verify-checked-newest]

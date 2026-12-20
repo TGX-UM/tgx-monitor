@@ -23,7 +23,7 @@ checks:
     request: {url: "https://raw.githubusercontent.com/VHP4Safety/cloud/refs/heads/main/cap/service_index.json", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json, len_gte: 45}
+      - {that: json, len_gte: 45, label: "≥ 45 tools in the catalogue"}
       - {that: body, not_matches: '"(id|service|stage)":\s*""', label: "no empty id, service or stage"}
       - {that: body, not_matches: '"stage":\s*"(?!https://vhp4safety\.github\.io/glossary#VHP\d+"|NA"|Unknown"|Other")',
          label: "every stage is a glossary IRI, NA, Unknown or Other"}
@@ -49,6 +49,6 @@ checks:
     request: {url: "https://cloud.vhp4safety.nl/service/molaopbuilder.json", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: application/json}
-      - {that: json.id, eq: molaopbuilder}
+      - {that: headers.content-type, contains: application/json, label: "served as application/json"}
+      - {that: json.id, eq: molaopbuilder, label: "entry id is molaopbuilder"}
     inv_ids: [cat-detail-json]

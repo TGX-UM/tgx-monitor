@@ -38,7 +38,7 @@ checks:
     request: {url: "http://platform.vhp4safety.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, matches: '^https://platform\.vhp4safety\.nl/'}
+      - {that: headers.location, matches: '^https://platform\.vhp4safety\.nl/', label: "redirects to https://platform.vhp4safety.nl/"}
     inv_ids: [tr-http-redirect]
 
   - id: edge-tgx2-dashboard-auth

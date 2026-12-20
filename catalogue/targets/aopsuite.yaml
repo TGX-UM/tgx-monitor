@@ -18,9 +18,9 @@ checks:
     request: {url: "https://aopsuite.cloud.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/html}
-      - {that: body, contains: "<title>AOP Network Builder"}
-      - {that: size, gt: 50000}
+      - {that: headers.content-type, contains: text/html, label: "answers with an HTML page"}
+      - {that: body, contains: "<title>AOP Network Builder", label: "title 'AOP Network Builder'"}
+      - {that: size, gt: 50000, label: "page > 50 kB"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [aopsuite-root]
 
@@ -32,7 +32,7 @@ checks:
     request: {url: "https://aopsuite.cloud.vhp4safety.nl/static/js/cytoscape.min.js"}
     assert:
       - {that: status, eq: 200}
-      - {that: size, gt: 100000}
+      - {that: size, gt: 100000, label: "cytoscape.min.js > 100 kB"}
     inv_ids: [aopsuite-static]
 
   - id: aopsuite-session-status
@@ -43,7 +43,7 @@ checks:
     request: {url: "https://aopsuite.cloud.vhp4safety.nl/session/status", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.active, in: [true, false]}
+      - {that: json.active, in: [true, false], label: "session status says active true or false"}
     inv_ids: [aopsuite-session-status]
 
   - id: aopsuite-debugger-off
@@ -106,9 +106,9 @@ checks:
           json: {query_type: aop, values: "https://identifiers.org/aop/1", status: "", cy_elements: {elements: []}}
     assert:
       - {that: status, eq: 200}
-      - {that: last.json.success, eq: true}
-      - {that: last.json.elements_count, gte: 5}
-      - {that: last.json.report.mie_count, gte: 1}
+      - {that: last.json.success, eq: true, label: "network query succeeds"}
+      - {that: last.json.elements_count, gte: 5, label: "≥ 5 network elements from AOP 1"}
+      - {that: last.json.report.mie_count, gte: 1, label: "≥ 1 molecular initiating event in the network"}
     inv_ids: [aopsuite-feature-network-query]
 
   - id: aopsuite-image
@@ -120,5 +120,5 @@ checks:
     request: {image: "ghcr.io/vhp4safety/aopsuite:latest"}
     assert:
       - {that: reachable, eq: true}
-      - {that: missing_on_nodes, len_eq: 0, warn: true}
+      - {that: missing_on_nodes, len_eq: 0, warn: true, label: "no node missing the image"}
     inv_ids: [aopsuite-image-drift, registry-pullability]

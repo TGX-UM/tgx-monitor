@@ -24,11 +24,11 @@ checks:
       parse_json: true
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: application/json}
-      - {that: json.page_info, exists: true}
-      - {that: json.results, len_gte: 1}
-      - {that: json.results.0.name, exists: true}
-      - {that: json.results.0.number, exists: true}
-      - {that: json.results.0.number_type, exists: true}
-      - {that: json.results.0.participant_acronym, exists: true}
+      - {that: headers.content-type, contains: application/json, label: "answers with JSON"}
+      - {that: json.page_info, exists: true, label: "response has page_info"}
+      - {that: json.results, len_gte: 1, label: "≥ 1 result for benzene"}
+      - {that: json.results.0.name, exists: true, label: "first result has a name"}
+      - {that: json.results.0.number, exists: true, label: "first result has a number"}
+      - {that: json.results.0.number_type, exists: true, label: "first result has a number_type"}
+      - {that: json.results.0.participant_acronym, exists: true, label: "first result has a participant_acronym"}
     inv_ids: [echemportal-contract]

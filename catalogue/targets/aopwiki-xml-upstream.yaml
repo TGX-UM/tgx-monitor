@@ -18,8 +18,8 @@ checks:
     request: {url: "https://aopwiki.org/downloads/aop-wiki-xml.gz", method: HEAD}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-length, gte: 8000000}
-      - {that: headers.last-modified, exists: true}
+      - {that: headers.content-length, gte: 8000000, label: "nightly export ≥ 8 MB"}
+      - {that: headers.last-modified, exists: true, label: "nightly export has a Last-Modified date"}
     inv_ids: [xml-nightly]
 
   - id: aopwiki-xml-quarterly-listing
@@ -48,5 +48,5 @@ checks:
     assert:
       - {that: completed, eq: true}
       - {that: last.status, eq: 200}
-      - {that: last.headers.content-length, gte: 8000000}
+      - {that: last.headers.content-length, gte: 8000000, label: "quarterly export ≥ 8 MB"}
     inv_ids: [xml-quarterly-file]

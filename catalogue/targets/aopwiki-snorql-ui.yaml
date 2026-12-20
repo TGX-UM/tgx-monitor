@@ -21,7 +21,7 @@ checks:
     request: {url: "https://aopwiki.rdf.bigcat-bioinformatics.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>AOP-Wiki RDF Explorer</title>"}
+      - {that: body, contains: "<title>AOP-Wiki RDF Explorer</title>", label: "title 'AOP-Wiki RDF Explorer'"}
       - {that: latency_ms, lt: 3000, warn: true}
     inv_ids: [ui-presence]
 
@@ -33,7 +33,7 @@ checks:
     request: {url: "https://aopwiki-rdf.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>AOP-Wiki RDF Explorer</title>"}
+      - {that: body, contains: "<title>AOP-Wiki RDF Explorer</title>", label: "title 'AOP-Wiki RDF Explorer'"}
     inv_ids: [ui-presence]
 
   - id: aopwiki-ui-alias-redirect
@@ -44,7 +44,7 @@ checks:
     request: {url: "http://aopwiki-rdf.vhp4safety.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, matches: '^https://aopwiki-rdf\.vhp4safety\.nl/'}
+      - {that: headers.location, matches: '^https://aopwiki-rdf\.vhp4safety\.nl/', label: "redirects to https://aopwiki-rdf.vhp4safety.nl/"}
     inv_ids: [ui-presence]
 
   - id: aopwiki-ui-config
@@ -55,9 +55,9 @@ checks:
     request: {url: "https://aopwiki.rdf.bigcat-bioinformatics.org/assets/js/config.js"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: 'endpoint: "https://aopwiki.rdf.bigcat-bioinformatics.org/sparql"'}
-      - {that: body, contains: 'examplesRepo: "https://github.com/marvinm2/AOP-Wiki-Queries"'}
-      - {that: body, contains: 'examplesBranch: "main"'}
+      - {that: body, contains: 'endpoint: "https://aopwiki.rdf.bigcat-bioinformatics.org/sparql"', label: "endpoint set to the AOP-Wiki SPARQL endpoint"}
+      - {that: body, contains: 'examplesRepo: "https://github.com/marvinm2/AOP-Wiki-Queries"', label: "examples from marvinm2/AOP-Wiki-Queries"}
+      - {that: body, contains: 'examplesBranch: "main"', label: "examples from the main branch"}
       - {that: body, contains: 'examplesFormat: "index"', label: "examples come from the published index (since 2026-11-12)"}
     inv_ids: [ui-config]
 

@@ -45,6 +45,6 @@ checks:
     purpose: If the domain's name servers stop answering, every site under it becomes unreachable.
     request: {name: bigcat-bioinformatics.org, type: NS, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: nxdomain, eq: false}
-      - {that: answers, len_gte: 2}
+      - {that: nxdomain, eq: false, label: "the domain exists (no NXDOMAIN)"}
+      - {that: answers, len_gte: 2, label: "≥ 2 name servers"}
     inv_ids: [bigcat-explicit-records]

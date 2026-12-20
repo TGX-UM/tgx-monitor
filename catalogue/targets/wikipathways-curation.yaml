@@ -22,8 +22,8 @@ checks:
     request: {url: "https://curation.wikipathways.org/health", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status, eq: ok}
-      - {that: headers.strict-transport-security, contains: "max-age="}
+      - {that: json.status, eq: ok, label: "health status 'ok'"}
+      - {that: headers.strict-transport-security, contains: "max-age=", label: "sends HSTS (max-age=)"}
     inv_ids: [cp-health-per-node]
 
   - id: cp-health-upload
@@ -35,7 +35,7 @@ checks:
     request: {url: "https://upload.wikipathways.org/health", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status, eq: ok}
+      - {that: json.status, eq: ok, label: "health status 'ok'"}
     inv_ids: [cp-health-per-node]
 
   - id: cp-reviews
@@ -47,9 +47,9 @@ checks:
     assert:
       - {that: status, eq: 200}
       - {that: json, len_gte: 5, label: "published reviews ≥ 5 (5 on 2026-11-10)"}
-      - {that: json.0.status, eq: published}
-      - {that: json.0.pr_number, exists: true}
-      - {that: json.0.wpid, exists: true}
+      - {that: json.0.status, eq: published, label: "first review has status 'published'"}
+      - {that: json.0.pr_number, exists: true, label: "first review has a PR number"}
+      - {that: json.0.wpid, exists: true, label: "first review has a WPID"}
     inv_ids: [cp-db-roundtrip]
 
   - id: cp-oauth-config
@@ -62,9 +62,9 @@ checks:
     request: {url: "https://curation.wikipathways.org/auth/login", follow: false}
     assert:
       - {that: status, eq: 302}
-      - {that: headers.location, matches: '^https://github\.com/login/oauth/authorize\?'}
-      - {that: headers.location, contains: "redirect_uri=https%3A%2F%2Fcuration.wikipathways.org%2Fauth%2Fcallback"}
-      - {that: headers.location, matches: 'scope=public_repo(\+|%20)read%3Auser'}
+      - {that: headers.location, matches: '^https://github\.com/login/oauth/authorize\?', label: "login redirects to GitHub OAuth authorize"}
+      - {that: headers.location, contains: "redirect_uri=https%3A%2F%2Fcuration.wikipathways.org%2Fauth%2Fcallback", label: "OAuth callback is curation.wikipathways.org/auth/callback"}
+      - {that: headers.location, matches: 'scope=public_repo(\+|%20)read%3Auser', label: "OAuth scopes are public_repo and read:user"}
     inv_ids: [cp-oauth-config]
 
   - id: cp-pages
@@ -80,9 +80,9 @@ checks:
     assert:
       - {that: completed, eq: true}
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.body, contains: "Curation queue"}
+      - {that: steps.0.body, contains: "Curation queue", label: "queue page shows 'Curation queue'"}
       - {that: last.status, eq: 200}
-      - {that: last.json.authenticated, eq: false}
+      - {that: last.json.authenticated, eq: false, label: "anonymous visitor not signed in"}
     inv_ids: [cp-pages]
 
   - id: cp-tls-curation
@@ -124,7 +124,7 @@ checks:
     request: {url: "https://sandbox.wikipathways.org/pathways/WP5428.html"}
     assert:
       - {that: status, eq: 200}
-      - {that: size, gte: 10000}
+      - {that: size, gte: 10000, label: "sandbox pathway page ≥ 10 kB"}
     inv_ids: [cp-downstream-sandbox]
 
   - id: cp-sandbox-workflows
@@ -134,7 +134,7 @@ checks:
     purpose: GitHub switches off quiet workflows, which would stop the sandbox site from updating.
     request: {repo: wikipathways/sandbox-wp.gh.io}
     assert:
-      - {that: inactive, len_eq: 0}
+      - {that: inactive, len_eq: 0, label: "no sandbox workflow disabled for inactivity"}
     inv_ids: [cp-downstream-sandbox]
 
   - id: cp-sandbox-keepalive

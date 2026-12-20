@@ -34,7 +34,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: aopwiki-multirdf.vhp4safety.nl}
+      - {that: san, has: aopwiki-multirdf.vhp4safety.nl, label: "certificate covers aopwiki-multirdf.vhp4safety.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [multirdf-presence]
@@ -47,7 +47,7 @@ checks:
     request: {url: "http://aopwiki-multirdf.vhp4safety.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, matches: '^https://aopwiki-multirdf\.vhp4safety\.nl/'}
+      - {that: headers.location, matches: '^https://aopwiki-multirdf\.vhp4safety\.nl/', label: "redirects to https://aopwiki-multirdf.vhp4safety.nl/"}
     inv_ids: [multirdf-presence]
 
   - id: aopwiki-multirdf-release-graphs
@@ -58,7 +58,7 @@ checks:
     request: {endpoint: "https://aopwiki-multirdf.vhp4safety.nl/sparql", file: q/aopwiki/multirdf-release-graphs.rq}
     assert:
       - {that: first.n, gte: 35, label: "≥ 35 release graphs"}
-      - {that: first.n, monotonic: true}
+      - {that: first.n, monotonic: true, label: "release graph count never goes down"}
     inv_ids: [multirdf-release-graphs]
 
   - id: aopwiki-multirdf-newest-release
@@ -100,14 +100,14 @@ checks:
       file: q/aopwiki/multirdf-newest-shape.rq
       pivot: {key: t, value: n}
     assert:
-      - {that: by.AdverseOutcomePathway, gte: 570}
-      - {that: by.KeyEvent, gte: 1520}
-      - {that: by.KeyEventRelationship, gte: 2260}
+      - {that: by.AdverseOutcomePathway, gte: 570, label: "newest release: AOPs ≥ 570"}
+      - {that: by.KeyEvent, gte: 1520, label: "newest release: Key Events ≥ 1520"}
+      - {that: by.KeyEventRelationship, gte: 2260, label: "newest release: KERs ≥ 2260"}
       - {that: by.C54571, gte: 720, label: "stressors ≥ 720"}
-      - {that: by.AdverseOutcomePathway, max_drop_pct: 2, window: 7d}
-      - {that: by.KeyEvent, max_drop_pct: 2, window: 7d}
-      - {that: by.KeyEventRelationship, max_drop_pct: 2, window: 7d}
-      - {that: by.C54571, max_drop_pct: 2, window: 7d}
+      - {that: by.AdverseOutcomePathway, max_drop_pct: 2, window: 7d, label: "AOPs ≤ 2% below their 7-day median"}
+      - {that: by.KeyEvent, max_drop_pct: 2, window: 7d, label: "Key Events ≤ 2% below their 7-day median"}
+      - {that: by.KeyEventRelationship, max_drop_pct: 2, window: 7d, label: "KERs ≤ 2% below their 7-day median"}
+      - {that: by.C54571, max_drop_pct: 2, window: 7d, label: "stressors ≤ 2% below their 7-day median"}
     inv_ids: [multirdf-newest-shape]
 
   - id: aopwiki-multirdf-newest-triples
@@ -117,8 +117,8 @@ checks:
     purpose: Catches a newest release that was loaded empty or nearly empty.
     request: {endpoint: "https://aopwiki-multirdf.vhp4safety.nl/sparql", file: q/aopwiki/multirdf-newest-triples.rq}
     assert:
-      - {that: first.n, gte: 200000}
-      - {that: first.n, max_drop_pct: 2, window: 7d}
+      - {that: first.n, gte: 200000, label: "newest release graph ≥ 200,000 triples"}
+      - {that: first.n, max_drop_pct: 2, window: 7d, label: "newest graph's triples ≤ 2% below their 7-day median"}
     inv_ids: [multirdf-newest-shape]
 
   - id: aopwiki-multirdf-groupby
@@ -132,10 +132,10 @@ checks:
       pivot: {key: graph, value: n}
     assert:
       - {that: count, eq_path: first.total, label: "one row per release graph"}
-      - {that: count, gte: 35}
+      - {that: count, gte: 35, label: "≥ 35 rows (one per release graph)"}
       - {that: by.2018-04-01, eq: 219, label: "2018-04-01 release has 219 AOPs"}
       - {that: by.2026-10-01, eq: 599, label: "2026-10-01 release has 599 AOPs"}
-      - {that: truncated, eq: false}
+      - {that: truncated, eq: false, label: "results not truncated"}
     inv_ids: [multirdf-groupby-canary]
 
   - id: aopwiki-multirdf-sd-cors
@@ -147,8 +147,8 @@ checks:
     request: {url: "https://aopwiki-multirdf.vhp4safety.nl/sparql", headers: {Accept: text/turtle}}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/turtle}
-      - {that: size, gte: 4000}
+      - {that: headers.content-type, contains: text/turtle, label: "served as text/turtle"}
+      - {that: size, gte: 4000, label: "service description ≥ 4000 bytes"}
       - {that: headers.access-control-allow-origin, eq: "*", label: "exactly one allow-origin: *"}
     inv_ids: [multirdf-edge-policy, infra-per-node-routing]
 

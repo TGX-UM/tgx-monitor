@@ -22,9 +22,9 @@ checks:
     purpose: If the monitor itself loses its internet connection, its other results can't be trusted.
     request: {signal: vantage}
     assert:
-      - {that: vantage_ok, eq: true}
-      - {that: dns_tcp_ok, eq: true}
-      - {that: github_ok, eq: true}
+      - {that: vantage_ok, eq: true, label: "monitor's own network path works"}
+      - {that: dns_tcp_ok, eq: true, label: "public DNS resolver answers over TCP"}
+      - {that: github_ok, eq: true, label: "GitHub reachable"}
     inv_ids: [al-push-endpoints]
 
   - id: self-tick
@@ -35,7 +35,7 @@ checks:
     purpose: Shows the monitor is still running its checks, so this page is up to date.
     request: {signal: tick}
     assert:
-      - {that: tick_age_s, lt: 120}
+      - {that: tick_age_s, lt: 120, label: "scheduler ticked under 120 s ago"}
 
   - id: self-outbox
     kind: self
@@ -45,7 +45,7 @@ checks:
     purpose: Makes sure alerts are actually sent and not stuck.
     request: {signal: outbox}
     assert:
-      - {that: oldest_pending_age_min, lt: 30}
+      - {that: oldest_pending_age_min, lt: 30, label: "oldest pending alert under 30 min old"}
 
   - id: monitor-selftest
     kind: self
@@ -55,7 +55,7 @@ checks:
     purpose: A switch for testing that alerts really reach people; normally off.
     request: {signal: selftest}
     assert:
-      - {that: broken, eq: false}
+      - {that: broken, eq: false, label: "deliberate test failure switched off"}
 
   - id: self-ghcr-pat-expiry
     kind: self
@@ -65,6 +65,6 @@ checks:
     purpose: When this token expires, the monitor can no longer check private service images.
     request: {signal: token, secret: tgxmon_ghcr_read_pat}
     assert:
-      - {that: valid, eq: true}
-      - {that: days_left, gte: 30, warn: true}
-      - {that: days_left, gte: 7}
+      - {that: valid, eq: true, label: "registry token valid"}
+      - {that: days_left, gte: 30, warn: true, label: "token valid ≥ 30 more days"}
+      - {that: days_left, gte: 7, label: "token valid ≥ 7 more days"}

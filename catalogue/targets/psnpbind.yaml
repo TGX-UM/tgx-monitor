@@ -24,7 +24,7 @@ checks:
     request: {url: "https://psnpbind.bigcat-bioinformatics.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>PSnpBind - Pocket SNPs effect on protein-ligand binding affinity</title>"}
+      - {that: body, contains: "<title>PSnpBind - Pocket SNPs effect on protein-ligand binding affinity</title>", label: "page has the PSnpBind title"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [psnpbind-presence]
 
@@ -36,7 +36,7 @@ checks:
     request: {url: "https://psnpbind.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>PSnpBind - Pocket SNPs effect on protein-ligand binding affinity</title>"}
+      - {that: body, contains: "<title>PSnpBind - Pocket SNPs effect on protein-ligand binding affinity</title>", label: "page has the PSnpBind title"}
     inv_ids: [psnpbind-presence]
 
   - id: psnpbind-tls
@@ -95,10 +95,10 @@ checks:
         - {url: /mutatedProteinLigands, params: {size: "1"}}
     assert:
       - {that: completed, eq: true}
-      - {that: steps.0.json.page.totalElements, eq: 26}
-      - {that: steps.1.json.page.totalElements, eq: 27048}
-      - {that: steps.2.json.page.totalElements, eq: 731}
-      - {that: steps.3.json.page.totalElements, eq: 563384}
+      - {that: steps.0.json.page.totalElements, eq: 26, label: "exactly 26 proteins"}
+      - {that: steps.1.json.page.totalElements, eq: 27048, label: "exactly 27,048 ligands"}
+      - {that: steps.2.json.page.totalElements, eq: 731, label: "exactly 731 mutated proteins"}
+      - {that: steps.3.json.page.totalElements, eq: 563384, label: "exactly 563,384 mutated protein-ligand pairs"}
     inv_ids: [psnpbind-api-shape]
 
   - id: psnpbind-protein-canary
@@ -113,8 +113,8 @@ checks:
         - {url: /protein/1owh}
     assert:
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.json.uniprotId, eq: P00749}
-      - {that: steps.0.json.proteinName, matches: '^Urokinase-type plasminogen activator'}
+      - {that: steps.0.json.uniprotId, eq: P00749, label: "1OWH maps to UniProt P00749"}
+      - {that: steps.0.json.proteinName, matches: '^Urokinase-type plasminogen activator', label: "1OWH named 'Urokinase-type plasminogen activator'"}
       - {that: steps.1.status, eq: 200}
     inv_ids: [psnpbind-canary-protein]
 
@@ -126,7 +126,7 @@ checks:
     request: {url: "https://psnpbind.bigcat-bioinformatics.org/files/1owh/proteins/1owh_protein_Repair_20/vina/1c5z_ligand_similar_11/1c5z_ligand_similar_11_min_docking.pdbqt"}
     assert:
       - {that: status, eq: 200}
-      - {that: size, eq: 6039}
+      - {that: size, eq: 6039, label: "docking file is exactly 6039 bytes"}
     inv_ids: [psnpbind-docking-file]
 
   - id: psnpbind-www
@@ -162,6 +162,6 @@ checks:
     purpose: Both the web app and its database must be running.
     request: {check: replicas, services: ["psnpbind_*"]}
     assert:
-      - {that: checked, eq: 2}
+      - {that: checked, eq: 2, label: "2 services found (web app and database)"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [psnpbind-swarm-replicas]

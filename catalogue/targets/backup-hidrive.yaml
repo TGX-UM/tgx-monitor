@@ -32,6 +32,6 @@ checks:
     request: {signal: disk}
     assert:
       - {that: disk.hidrive.fstype, eq: cifs, label: "mounted over SMB (else jobs write into the root disk)"}
-      - {that: disk.hidrive.used_pct, lt: 70, warn: true}
-      - {that: disk.hidrive.used_pct, lt: 80}
+      - {that: disk.hidrive.used_pct, lt: 70, warn: true, label: "backup drive < 70% full"}
+      - {that: disk.hidrive.used_pct, lt: 80, label: "backup drive < 80% full"}
     inv_ids: [hd-mounted, hd-capacity]

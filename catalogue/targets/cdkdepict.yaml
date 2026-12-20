@@ -18,10 +18,10 @@ checks:
     request: {url: "https://cdkdepict.cloud.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/html}
-      - {that: body, contains: depict}
-      - {that: final_url, eq: "https://cdkdepict.cloud.vhp4safety.nl/depict.html"}
-      - {that: redirect_count, lte: 2}
+      - {that: headers.content-type, contains: text/html, label: "answers with an HTML page"}
+      - {that: body, contains: depict, label: "page mentions 'depict'"}
+      - {that: final_url, eq: "https://cdkdepict.cloud.vhp4safety.nl/depict.html", label: "ends on https://cdkdepict.cloud.vhp4safety.nl/depict.html"}
+      - {that: redirect_count, lte: 2, label: "≤ 2 redirects"}
       - {that: redirects.0, not_matches: '^http://', warn: true, label: "the first redirect does not drop to plain http (it does today)"}
     inv_ids: [cdkdepict-root-redirect]
 
@@ -35,12 +35,12 @@ checks:
       params: {smi: CCO, abbr: "on", hdisp: bridgehead, showtitle: "false", zoom: "1.6"}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: image/svg+xml}
-      - {that: body, matches: '\A<\?xml'}
-      - {that: body, contains: "<svg"}
-      - {that: body, contains: viewBox}
-      - {that: size, gt: 500}
-      - {that: size, lt: 10000}
+      - {that: headers.content-type, contains: image/svg+xml, label: "answers with an SVG image"}
+      - {that: body, matches: '\A<\?xml', label: "body starts with an XML declaration"}
+      - {that: body, contains: "<svg", label: "body has an <svg> element"}
+      - {that: body, contains: viewBox, label: "SVG has a viewBox"}
+      - {that: size, gt: 500, label: "SVG > 500 bytes"}
+      - {that: size, lt: 10000, label: "SVG < 10 kB"}
       - {that: latency_ms, lt: 3000, warn: true}
     inv_ids: [cdkdepict-svg]
 
@@ -54,9 +54,9 @@ checks:
       params: {smi: c1ccccc1O}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: image/png}
+      - {that: headers.content-type, contains: image/png, label: "answers with a PNG image"}
       - {that: body, matches: '\A.PNG', label: PNG signature}
-      - {that: size, gt: 1000}
+      - {that: size, gt: 1000, label: "PNG > 1 kB"}
     inv_ids: [cdkdepict-png]
 
   - id: cdkdepict-invalid-smiles
@@ -69,7 +69,7 @@ checks:
       params: {smi: C1CC}
     assert:
       - {that: status, eq: 400}
-      - {that: body, contains: Invalid SMILES}
+      - {that: body, contains: Invalid SMILES, label: "error says 'Invalid SMILES'"}
     inv_ids: [cdkdepict-invalid-smiles]
 
   - id: cdkdepict-version

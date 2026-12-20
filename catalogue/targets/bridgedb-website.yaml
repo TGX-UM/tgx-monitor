@@ -19,8 +19,8 @@ checks:
     assert:
       - {that: status, eq: 200}
       - {that: body, matches: '<title>[^<]*BridgeDb', label: "title mentions BridgeDb"}
-      - {that: body, contains: 'href="/pages/webservice.html"'}
-      - {that: body, contains: 'href="/data/gene_database/"'}
+      - {that: body, contains: 'href="/pages/webservice.html"', label: "home page links to the webservice page"}
+      - {that: body, contains: 'href="/data/gene_database/"', label: "home page links to the gene database page"}
     inv_ids: [bridgedb-website-home]
   - id: bridgedb-website-redirects
     kind: roundtrip
@@ -36,9 +36,9 @@ checks:
       - {that: steps.0.status, eq: 301}
       - {that: steps.1.status, eq: 301}
       - {that: steps.2.status, eq: 301}
-      - {that: captures.apex_https, eq: "https://www.bridgedb.org/"}
-      - {that: captures.apex_http, eq: "https://www.bridgedb.org/"}
-      - {that: captures.github_io, eq: "https://www.bridgedb.org/"}
+      - {that: captures.apex_https, eq: "https://www.bridgedb.org/", label: "https://bridgedb.org/ redirects to https://www.bridgedb.org/"}
+      - {that: captures.apex_http, eq: "https://www.bridgedb.org/", label: "http://bridgedb.org/ redirects to https://www.bridgedb.org/"}
+      - {that: captures.github_io, eq: "https://www.bridgedb.org/", label: "bridgedb.github.io redirects to https://www.bridgedb.org/"}
     inv_ids: [bridgedb-website-redirects]
   - id: bridgedb-website-gene-db-page
     kind: http
@@ -48,7 +48,7 @@ checks:
     request: {url: "https://www.bridgedb.org/data/gene_database/"}
     assert:
       - {that: status, eq: 200}
-      - {that: final_url, eq: "https://data.bridgedb.org/gene_database/"}
+      - {that: final_url, eq: "https://data.bridgedb.org/gene_database/", label: "lands on https://data.bridgedb.org/gene_database/"}
       - {that: body, matches: '(?s)(?:(?:zenodo|figshare)\..*?){36}', label: "≥ 36 Zenodo/figshare links"}
     inv_ids: [bridgedb-website-gene-db-page]
   - id: bridgedb-website-datasources
@@ -62,20 +62,20 @@ checks:
         codes: {tsv_by_key: {key: 1, value: 0}}
     assert:
       - {that: last.status, eq: 200}
-      - {that: last.lines, gte: 140}
-      - {that: last.tsv_cols, eq: 14}
+      - {that: last.lines, gte: 140, label: "registry has ≥ 140 lines"}
+      - {that: last.tsv_cols, eq: 14, label: "registry has 14 columns"}
       - {that: last.body, not_matches: '^(?!$)(?:[^\t\n]*\t){0,12}[^\t\n]*$', label: "no row with fewer than 14 fields"}
       - {that: last.body, not_matches: '^(?:[^\t\n]*\t){14}', label: "no row with more than 14 fields"}
-      - {that: derived.codes.H, eq: HGNC}
-      - {that: derived.codes.L, eq: Entrez Gene}
-      - {that: derived.codes.En, eq: Ensembl}
-      - {that: derived.codes.Ce, eq: ChEBI}
-      - {that: derived.codes.Ch, eq: HMDB}
-      - {that: derived.codes.Wd, eq: Wikidata}
-      - {that: derived.codes.Ca, eq: CAS}
-      - {that: derived.codes.S, eq: UniProtKB}
-      - {that: derived.codes.Cpc, eq: PubChem-compound}
-      - {that: derived.codes.Ck, eq: KEGG Compound}
+      - {that: derived.codes.H, eq: HGNC, label: "system code H is HGNC"}
+      - {that: derived.codes.L, eq: Entrez Gene, label: "system code L is Entrez Gene"}
+      - {that: derived.codes.En, eq: Ensembl, label: "system code En is Ensembl"}
+      - {that: derived.codes.Ce, eq: ChEBI, label: "system code Ce is ChEBI"}
+      - {that: derived.codes.Ch, eq: HMDB, label: "system code Ch is HMDB"}
+      - {that: derived.codes.Wd, eq: Wikidata, label: "system code Wd is Wikidata"}
+      - {that: derived.codes.Ca, eq: CAS, label: "system code Ca is CAS"}
+      - {that: derived.codes.S, eq: UniProtKB, label: "system code S is UniProtKB"}
+      - {that: derived.codes.Cpc, eq: PubChem-compound, label: "system code Cpc is PubChem-compound"}
+      - {that: derived.codes.Ck, eq: KEGG Compound, label: "system code Ck is KEGG Compound"}
     inv_ids: [bridgedb-website-datasources-tsv]
   - id: bridgedb-website-webservice-link
     kind: http
@@ -85,7 +85,7 @@ checks:
     request: {url: "https://www.bridgedb.org/pages/webservice.html"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "https://webservice.bridgedb.org"}
+      - {that: body, contains: "https://webservice.bridgedb.org", label: "links to https://webservice.bridgedb.org"}
     inv_ids: [bridgedb-website-webservice-link]
   - id: bridgedb-website-pages-workflow
     kind: gha

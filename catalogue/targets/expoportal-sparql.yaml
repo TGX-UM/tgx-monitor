@@ -25,7 +25,7 @@ checks:
     assert:
       - {that: status, eq: 200}
       - {that: first.n, gte: 126, label: "at least 126 ontologies (133 today)"}
-      - {that: first.n, max_drop_pct: 5, window: 7d}
+      - {that: first.n, max_drop_pct: 5, window: 7d, label: "ontology count at most 5% below its 7-day median"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [expoportal-sparql-ontology-count]
 
@@ -64,7 +64,7 @@ checks:
       headers: {Origin: "https://example.org", Accept: application/sparql-results+json}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.access-control-allow-origin, eq: "*"}
+      - {that: headers.access-control-allow-origin, eq: "*", label: "CORS allows any origin (*)"}
     inv_ids: [expoportal-sparql-sd-cors]
 
   - id: expoportal-sparql-sd
@@ -77,7 +77,7 @@ checks:
       headers: {Accept: text/turtle}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "sd:endpoint"}
+      - {that: body, contains: "sd:endpoint", label: "publishes a service description (sd:endpoint)"}
       - {that: body, contains: "<https://sparql.expoportal.biohackeu.bigcat-bioinformatics.org/", warn: true, label: "sd:endpoint is the public HTTPS URL"}
     inv_ids: [expoportal-sparql-sd-cors]
 
@@ -92,7 +92,7 @@ checks:
       endpoint: "https://sparql.expoportal.biohackeu.bigcat-bioinformatics.org/sparql"
       file: q/rdf-portals-legacy/expoportal-submission-keys.rq
     assert:
-      - {that: first.n, eq: 0}
+      - {that: first.n, eq: 0, label: "no submission URL carries an API key"}
     inv_ids: [expoportal-apikey-leak-canary]
 
   - id: expoportal-sparql-dns

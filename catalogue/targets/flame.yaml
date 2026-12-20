@@ -17,8 +17,8 @@ checks:
     request: {url: "https://flame.cloud.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>Flame"}
-      - {that: body, contains: 'base href="/flame.kh.svc/"'}
+      - {that: body, contains: "<title>Flame", label: "page title starts with Flame"}
+      - {that: body, contains: 'base href="/flame.kh.svc/"', label: "page base href is /flame.kh.svc/"}
     inv_ids: [flame-root]
 
   - id: flame-ready
@@ -29,7 +29,7 @@ checks:
     request: {url: "https://flame.cloud.vhp4safety.nl/api/v1/ready"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: I am ready}
+      - {that: body, contains: I am ready, label: "API says 'I am ready'"}
     inv_ids: [flame-ready]
 
   - id: flame-assets
@@ -49,9 +49,9 @@ checks:
     assert:
       - {that: completed, eq: true}
       - {that: steps.1.status, eq: 200}
-      - {that: steps.1.content_type, contains: javascript}
+      - {that: steps.1.content_type, contains: javascript, label: "app script served as JavaScript"}
       - {that: steps.2.status, eq: 200}
-      - {that: steps.2.content_type, contains: css}
+      - {that: steps.2.content_type, contains: css, label: "stylesheet served as CSS"}
     inv_ids: [flame-spa-assets]
 
   - id: flame-models
@@ -62,6 +62,6 @@ checks:
     request: {url: "https://flame.cloud.vhp4safety.nl/api/v1/manage/models", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.0, eq: true}
+      - {that: json.0, eq: true, label: "models API reports success"}
       - {that: json.1, len_gte: 1, label: at least one model in the library}
     inv_ids: [flame-models-nonempty]

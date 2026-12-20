@@ -18,7 +18,7 @@ checks:
     request: {url: "https://mct8-docking.vhp4safety.nl/health"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: OK}
+      - {that: body, contains: OK, label: "health answers 'OK'"}
     inv_ids: [mct8-health]
 
   - id: mct8-root
@@ -29,7 +29,7 @@ checks:
     request: {url: "https://mct8-docking.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>Predict binding to mct8 - VHP4Safety"}
+      - {that: body, contains: "<title>Predict binding to mct8 - VHP4Safety", label: "page title 'Predict binding to mct8 - VHP4Safety'"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [mct8-root]
 
@@ -41,9 +41,9 @@ checks:
     request: {url: "https://mct8-docking.vhp4safety.nl/api/receptor", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.name, eq: MCT8 Receptor}
-      - {that: json.atoms, eq: 8333}
-      - {that: size, gt: 600000}
+      - {that: json.name, eq: MCT8 Receptor, label: "structure named 'MCT8 Receptor'"}
+      - {that: json.atoms, eq: 8333, label: "receptor has 8333 atoms"}
+      - {that: size, gt: 600000, label: "receptor file larger than 600,000 bytes"}
     inv_ids: [mct8-receptor-shape]
 
   - id: mct8-binding-site
@@ -54,8 +54,8 @@ checks:
     request: {url: "https://mct8-docking.vhp4safety.nl/api/binding_site", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.name, eq: Binding Site}
-      - {that: json.atoms, eq: 23}
+      - {that: json.name, eq: Binding Site, label: "binding site named 'Binding Site'"}
+      - {that: json.atoms, eq: 23, label: "binding site has 23 atoms"}
     inv_ids: [mct8-binding-site-shape]
 
   - id: mct8-estimate
@@ -70,9 +70,9 @@ checks:
       parse_json: true
     assert:
       - {that: status, eq: 200}
-      - {that: json.seconds, gt: 0}
-      - {that: json.source, in: [history, fallback]}
-      - {that: json.samples, gte: 51}
+      - {that: json.seconds, gt: 0, label: "run-time estimate above 0 seconds"}
+      - {that: json.source, in: [history, fallback], label: "estimate source is history or fallback"}
+      - {that: json.samples, gte: 51, label: "estimate based on ≥ 51 past dockings"}
     inv_ids: [mct8-estimate]
 
   - id: mct8-debugger-off
@@ -98,8 +98,8 @@ checks:
     purpose: Shows whether and when the docking tool is actually being used.
     request: {mount: mct8-results, glob: runtimes.jsonl}
     assert:
-      - {that: count, eq: 1}
-      - {that: newest_size, gt: 0}
+      - {that: count, eq: 1, label: "run-time log runtimes.jsonl exists"}
+      - {that: newest_size, gt: 0, label: "run-time log is not empty"}
       - {that: newest_age_h, lt: 2160, warn: true, label: "a real docking run in the last 90 days"}
     inv_ids: [mct8-usage]
 
@@ -112,5 +112,5 @@ checks:
     request: {image: "ghcr.io/vhp4safety/mct8-docking:latest"}
     assert:
       - {that: reachable, eq: true}
-      - {that: missing_on_nodes, len_eq: 0, warn: true}
+      - {that: missing_on_nodes, len_eq: 0, warn: true, label: "image present on every node"}
     inv_ids: [mct8-image-drift, registry-pullability]

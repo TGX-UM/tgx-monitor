@@ -24,7 +24,7 @@ checks:
     request: {url: "https://pseudo.platform.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "Virtual Human Platform"}
+      - {that: body, contains: "Virtual Human Platform", label: "page has 'Virtual Human Platform'"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [pseudo-presence-tls]
   - id: pseudo-tls
@@ -37,7 +37,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: pseudo.platform.vhp4safety.nl}
+      - {that: san, has: pseudo.platform.vhp4safety.nl, label: "certificate covers pseudo.platform.vhp4safety.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [pseudo-presence-tls]
@@ -76,5 +76,5 @@ checks:
     purpose: Shows when the test version changed without a deliberate update.
     request: {services: [vhp-platform-pseudo]}
     assert:
-      - {that: changed_count, eq: 0, warn: true}
+      - {that: changed_count, eq: 0, warn: true, label: "no image change without a deploy"}
     inv_ids: [pseudo-vs-latest-and-main]

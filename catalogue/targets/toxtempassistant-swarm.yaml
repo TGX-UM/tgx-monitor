@@ -20,8 +20,8 @@ checks:
     request: {url: "https://toxtempassistant.vhp4safety.nl/", verify: false}
     assert:
       - {that: status, eq: 200}
-      - {that: body, matches: 'v\d+\.\d+\.\d+'}
-      - {that: size, gt: 30000}
+      - {that: body, matches: 'v\d+\.\d+\.\d+', label: "page shows a release number (vX.Y.Z)"}
+      - {that: size, gt: 30000, label: "page > 30 kB"}
     inv_ids: [toxtemp-swarm-instance]
 
   - id: toxtemp-swarm-version
@@ -40,7 +40,7 @@ checks:
           headers: {Host: toxtempassistant.vhp4safety.nl, X-Forwarded-Proto: https}
         on_error: unknown
     assert:
-      - {that: left, eq_path: right}
+      - {that: left, eq_path: right, label: "cluster copy runs the public site's release"}
     inv_ids: [toxtemp-version-parity]
 
   - id: toxtemp-dns
@@ -76,5 +76,5 @@ checks:
     request: {check: replicas, services: ["toxtempass_*"], ignore: [toxtempass_minio_init]}
     assert:
       - {that: not_converged_count, eq: 0}
-      - {that: checked, gte: 4}
+      - {that: checked, gte: 4, label: "≥ 4 services checked"}
     inv_ids: [toxtemp-stack-state]

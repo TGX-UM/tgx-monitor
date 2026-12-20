@@ -16,7 +16,7 @@ checks:
     purpose: Shows that the SOMbie service answers without crashing.
     request: {url: "https://sombie.cloud.vhp4safety.nl/"}
     assert:
-      - {that: status, lt: 500}
+      - {that: status, lt: 500, label: "root answers without a server error (< 500)"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [sombie-root-404-normal]
 
@@ -28,7 +28,7 @@ checks:
     request: {url: "https://sombie.cloud.vhp4safety.nl/ui/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>Swagger UI"}
+      - {that: body, contains: "<title>Swagger UI", label: "page has the Swagger UI title"}
     inv_ids: [sombie-ui]
 
   - id: sombie-swagger
@@ -39,10 +39,10 @@ checks:
     request: {url: "https://sombie.cloud.vhp4safety.nl/swagger.json", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.paths, len_eq: 9}
-      - {that: json.paths./smartcyp, exists: true}
-      - {that: json.paths./smartcyp_info, exists: true}
-      - {that: json.paths./som_prediction, exists: true}
+      - {that: json.paths, len_eq: 9, label: "API description lists 9 paths"}
+      - {that: json.paths./smartcyp, exists: true, label: "API description lists /smartcyp"}
+      - {that: json.paths./smartcyp_info, exists: true, label: "API description lists /smartcyp_info"}
+      - {that: json.paths./som_prediction, exists: true, label: "API description lists /som_prediction"}
     inv_ids: [sombie-swagger-shape]
 
   - id: sombie-smartcyp-info
@@ -53,8 +53,8 @@ checks:
     request: {url: "https://sombie.cloud.vhp4safety.nl/smartcyp_info", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.version, eq: "2.4.2"}
-      - {that: json.models, eq: [CYP3A4, CYP2C9, CYP2D6]}
+      - {that: json.version, eq: "2.4.2", label: "SMARTCyp version is 2.4.2"}
+      - {that: json.models, eq: [CYP3A4, CYP2C9, CYP2D6], label: "models are CYP3A4, CYP2C9 and CYP2D6"}
     inv_ids: [sombie-smartcyp-info]
 
   - id: sombie-smartcyp-ethanol
@@ -69,7 +69,7 @@ checks:
       data: {smiles: CCO, output_format: json}
     assert:
       - {that: status, eq: 200}
-      - {that: body, matches: '"Atom": "C\.1",'}
+      - {that: body, matches: '"Atom": "C\.1",', label: "ethanol result lists atom C.1"}
       - {that: body, matches: '"Atom": "C\.2",[^}]*"Ranking": 1\.0,[^}]*"Score": 56\.5,', label: "C.2 ranks first with score 56.5"}
       - {that: body, matches: '"Atom": "O\.3",[^}]*"Score": 988\.66,', label: "O.3 score 988.66"}
       - {that: latency_ms, lt: 10000}
@@ -87,9 +87,9 @@ checks:
         - {url: /spores_info}
     assert:
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.body, contains: '"citation"'}
-      - {that: steps.0.body, contains: '"default_settings"'}
+      - {that: steps.0.body, contains: '"citation"', label: "docking info has a citation"}
+      - {that: steps.0.body, contains: '"default_settings"', label: "docking info has default settings"}
       - {that: steps.1.status, eq: 200}
-      - {that: last.json.citation, exists: true}
-      - {that: last.json.default_settings, exists: true}
+      - {that: last.json.citation, exists: true, label: "ligand preparation info has a citation"}
+      - {that: last.json.default_settings, exists: true, label: "ligand preparation info has default settings"}
     inv_ids: [sombie-docking-info]

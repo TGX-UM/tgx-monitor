@@ -23,7 +23,7 @@ checks:
     purpose: Catches alerts that could not be delivered, so nobody was told about a problem.
     request: {signal: outbox}
     assert:
-      - {that: dead_letters, eq: 0}
+      - {that: dead_letters, eq: 0, label: "no alert given up on (dead letters = 0)"}
       - {that: pending, lt: 20, warn: true, label: "fewer than 20 messages waiting"}
     inv_ids: [al-alert-self-test, al-smtp-egress]
 
@@ -35,7 +35,7 @@ checks:
     purpose: The monitor opens GitHub issues for alerts; this checks it is still allowed to.
     request: {signal: token, secret: app}
     assert:
-      - {that: valid, eq: true}
-      - {that: rate_remaining, gte: 1000, warn: true}
-      - {that: rate_remaining, gte: 100}
+      - {that: valid, eq: true, label: "the GitHub App gets an installation token"}
+      - {that: rate_remaining, gte: 1000, warn: true, label: "≥ 1,000 API calls left this hour"}
+      - {that: rate_remaining, gte: 100, label: "≥ 100 API calls left this hour"}
     inv_ids: [al-github-api]

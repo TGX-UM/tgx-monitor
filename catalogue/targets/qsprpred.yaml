@@ -18,8 +18,8 @@ checks:
     request: {url: "https://qsprpred.cloud.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/html}
-      - {that: size, gt: 10000}
+      - {that: headers.content-type, contains: text/html, label: "answers with an HTML page"}
+      - {that: size, gt: 10000, label: "page > 10 kB"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [qsprpred-root]
 
@@ -31,17 +31,17 @@ checks:
     request: {url: "https://qsprpred.cloud.vhp4safety.nl/get_models", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json, len_gte: 9}
-      - {that: json.0.name, exists: true}
-      - {that: json.0.algorithm, exists: true}
-      - {that: json.0.case_study, exists: true}
-      - {that: json.0.target_property_task, exists: true}
-      - {that: json.0.has_qmrf, exists: true}
-      - {that: body, contains: '"TRalpha"'}
-      - {that: body, contains: '"TRbeta"'}
-      - {that: body, contains: '"4or2_final"'}
-      - {that: body, contains: '"8t6j_b_final"'}
-      - {that: body, contains: '"P31644_RF_Model"'}
+      - {that: json, len_gte: 9, label: "≥ 9 models listed"}
+      - {that: json.0.name, exists: true, label: "first model has a name"}
+      - {that: json.0.algorithm, exists: true, label: "first model has an algorithm"}
+      - {that: json.0.case_study, exists: true, label: "first model has a case study"}
+      - {that: json.0.target_property_task, exists: true, label: "first model has a target property task"}
+      - {that: json.0.has_qmrf, exists: true, label: "first model has the has_qmrf field"}
+      - {that: body, contains: '"TRalpha"', label: "TRalpha model listed"}
+      - {that: body, contains: '"TRbeta"', label: "TRbeta model listed"}
+      - {that: body, contains: '"4or2_final"', label: "4or2_final model listed"}
+      - {that: body, contains: '"8t6j_b_final"', label: "8t6j_b_final model listed"}
+      - {that: body, contains: '"P31644_RF_Model"', label: "P31644_RF_Model listed"}
     inv_ids: [qsprpred-models-shape]
 
   - id: qsprpred-predict-tralpha
@@ -57,9 +57,9 @@ checks:
       parse_json: true
     assert:
       - {that: status, eq: 200}
-      - {that: "json.0.prediction (TRalpha)", gte: 6.5311}
-      - {that: "json.0.prediction (TRalpha)", lte: 6.5331}
-      - {that: "json.0.within_applicability_domain (TRalpha)", eq: true}
+      - {that: "json.0.prediction (TRalpha)", gte: 6.5311, label: "TRalpha prediction for phenol ≥ 6.5311"}
+      - {that: "json.0.prediction (TRalpha)", lte: 6.5331, label: "TRalpha prediction for phenol ≤ 6.5331"}
+      - {that: "json.0.within_applicability_domain (TRalpha)", eq: true, label: "phenol inside the TRalpha applicability domain"}
       - {that: latency_ms, lt: 15000, warn: true}
     inv_ids: [qsprpred-predict-tralpha]
 
@@ -76,8 +76,8 @@ checks:
       parse_json: true
     assert:
       - {that: status, eq: 200}
-      - {that: "json.0.prediction (P31644_RF_Model)", gte: 6.9231}
-      - {that: "json.0.prediction (P31644_RF_Model)", lte: 6.9251}
+      - {that: "json.0.prediction (P31644_RF_Model)", gte: 6.9231, label: "P31644 RF prediction for phenol ≥ 6.9231"}
+      - {that: "json.0.prediction (P31644_RF_Model)", lte: 6.9251, label: "P31644 RF prediction for phenol ≤ 6.9251"}
     inv_ids: [qsprpred-predict-p31644]
 
   - id: qsprpred-image
@@ -89,5 +89,5 @@ checks:
     request: {image: "ghcr.io/vhp4safety/qsprpred-docker:latest"}
     assert:
       - {that: reachable, eq: true}
-      - {that: missing_on_nodes, len_eq: 0, warn: true}
+      - {that: missing_on_nodes, len_eq: 0, warn: true, label: "no node missing the image"}
     inv_ids: [qsprpred-image-drift, registry-pullability]

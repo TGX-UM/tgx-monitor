@@ -23,8 +23,8 @@ checks:
     request: {url: "https://data.bridgedb.org/gene.json", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: application/json}
-      - {that: json.mappingFiles, len_gte: 36}
+      - {that: headers.content-type, contains: application/json, label: "gene.json served as application/json"}
+      - {that: json.mappingFiles, len_gte: 36, label: "≥ 36 organism databases in gene.json"}
       - {that: body, matches: '(?s)(?:"species"\s*:.*?){36}', label: "≥ 36 entries with species"}
       - {that: body, matches: '(?s)(?:"file"\s*:.*?){36}', label: "≥ 36 entries with file"}
       - {that: body, matches: '(?s)(?:"downloadURL"\s*:.*?){36}', label: "≥ 36 entries with downloadURL"}
@@ -45,13 +45,13 @@ checks:
     request: {url: "https://data.bridgedb.org/other.json", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.mappingFiles, len_gte: 6}
-      - {that: body, matches: '"type":\s*"Complexes"'}
-      - {that: body, matches: '"type":\s*"Genes"'}
-      - {that: body, matches: '"type":\s*"Interactions"'}
-      - {that: body, matches: '"type":\s*"Metabolites"'}
-      - {that: body, matches: '"type":\s*"Pathways"'}
-      - {that: body, matches: '"type":\s*"Publications"'}
+      - {that: json.mappingFiles, len_gte: 6, label: "≥ 6 shared databases in other.json"}
+      - {that: body, matches: '"type":\s*"Complexes"', label: "other.json lists Complexes"}
+      - {that: body, matches: '"type":\s*"Genes"', label: "other.json lists Genes"}
+      - {that: body, matches: '"type":\s*"Interactions"', label: "other.json lists Interactions"}
+      - {that: body, matches: '"type":\s*"Metabolites"', label: "other.json lists Metabolites"}
+      - {that: body, matches: '"type":\s*"Pathways"', label: "other.json lists Pathways"}
+      - {that: body, matches: '"type":\s*"Publications"', label: "other.json lists Publications"}
       - {that: body, matches: '(?s)(?:"doi"\s*:.*?){6}', label: "every entry has a doi"}
       - {that: body, matches: '(?s)(?:"downloadURL"\s*:.*?){6}', label: "every entry has a downloadURL"}
     inv_ids: [bridgedb-catalogue-other-json]
@@ -75,8 +75,8 @@ checks:
       left: {http_list: {url: "https://data.bridgedb.org/gene.json", re: '"species"\s*:\s*"([^"]+)"', pick: all}}
       right: {http_list: {url: "https://data.bridgedb.org/gene.json.config", re: '^([^\t\n]+)\t', pick: all}}
     assert:
-      - {that: equal, eq: true}
-      - {that: right, len_gte: 36}
+      - {that: equal, eq: true, label: "gene.json.config species match gene.json"}
+      - {that: right, len_gte: 36, label: "≥ 36 species in gene.json.config"}
     inv_ids: [bridgedb-catalogue-build-inputs]
   - id: bridgedb-catalogue-config-files
     kind: invariant
@@ -87,7 +87,7 @@ checks:
       left: {http_list: {url: "https://data.bridgedb.org/gene.json", re: '"file"\s*:\s*"([^"]+)"', pick: all}}
       right: {http_list: {url: "https://data.bridgedb.org/gene.json.config", re: '\t(\S+)\s*$', pick: all}}
     assert:
-      - {that: equal, eq: true}
+      - {that: equal, eq: true, label: "gene.json.config files match gene.json"}
     inv_ids: [bridgedb-catalogue-build-inputs]
   - id: bridgedb-catalogue-other-config
     kind: invariant
@@ -98,8 +98,8 @@ checks:
       left: {http_list: {url: "https://data.bridgedb.org/other.json", re: '"file"\s*:\s*"([^"]+)"', pick: all}}
       right: {http_list: {url: "https://data.bridgedb.org/other.json.config", re: '^\*\t(\S+)', pick: all}}
     assert:
-      - {that: equal, eq: true}
-      - {that: right, len_eq: 6}
+      - {that: equal, eq: true, label: "other.json.config files match other.json"}
+      - {that: right, len_eq: 6, label: "other.json.config lists exactly 6 files"}
     inv_ids: [bridgedb-catalogue-build-inputs]
   - id: bridgedb-catalogue-corona
     kind: roundtrip
@@ -114,7 +114,7 @@ checks:
     assert:
       - {that: steps.0.status, eq: 200}
       - {that: steps.1.status, eq: 200}
-      - {that: captures.config, eq_path: captures.file}
+      - {that: captures.config, eq_path: captures.file, label: "corona.json.config names the same file as corona.json"}
     inv_ids: [bridgedb-catalogue-build-inputs]
   - id: bridgedb-catalogue-downloads
     kind: roundtrip
@@ -179,9 +179,9 @@ checks:
       - {that: captures.z7625357, eq: "7625357", label: "DOI of Zenodo 7625357 (complexes) registered"}
       - {that: captures.z7902769, eq: "7902769", label: "DOI of Zenodo 7902769 (Wikidata genes) registered"}
       - {that: captures.z5734440, eq: "5734440", label: "DOI of Zenodo 5734440 (human corona) registered"}
-      - {that: captures.f13551176, eq: interactions20210109.bridge}
-      - {that: captures.f22720564, eq: publications_20230428.bridge}
-      - {that: captures.f30993322, eq: metabolites_20260102.bridge}
+      - {that: captures.f13551176, eq: interactions20210109.bridge, label: "figshare 13551176 holds interactions20210109.bridge"}
+      - {that: captures.f22720564, eq: publications_20230428.bridge, label: "figshare 22720564 holds publications_20230428.bridge"}
+      - {that: captures.f30993322, eq: metabolites_20260102.bridge, label: "figshare 30993322 holds metabolites_20260102.bridge"}
     inv_ids: [bridgedb-catalogue-doi-resolve]
   - id: bridgedb-catalogue-pages-workflow
     kind: gha

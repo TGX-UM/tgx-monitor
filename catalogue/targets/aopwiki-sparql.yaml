@@ -48,7 +48,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: aopwiki.rdf.bigcat-bioinformatics.org}
+      - {that: san, has: aopwiki.rdf.bigcat-bioinformatics.org, label: "certificate covers aopwiki.rdf.bigcat-bioinformatics.org"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [aopwiki-sparql-tls-redirect]
@@ -63,7 +63,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: aopwiki-rdf.vhp4safety.nl}
+      - {that: san, has: aopwiki-rdf.vhp4safety.nl, label: "certificate covers aopwiki-rdf.vhp4safety.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [aopwiki-sparql-tls-redirect]
@@ -76,7 +76,7 @@ checks:
     request: {url: "http://aopwiki.rdf.bigcat-bioinformatics.org/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, matches: '^https://aopwiki\.rdf\.bigcat-bioinformatics\.org/'}
+      - {that: headers.location, matches: '^https://aopwiki\.rdf\.bigcat-bioinformatics\.org/', label: "redirects to https://aopwiki.rdf.bigcat-bioinformatics.org/"}
     inv_ids: [aopwiki-sparql-tls-redirect]
 
   - id: aopwiki-graph-sizes
@@ -90,7 +90,7 @@ checks:
       pivot: {key: k, value: n}
     assert:
       - {that: by.data, gte: 320000, label: "data graph ≥ 320,000 triples"}
-      - {that: by.data, max_drop_pct: 5, window: 7d}
+      - {that: by.data, max_drop_pct: 5, window: 7d, label: "data graph ≤ 5% below its 7-day median"}
       - {that: by.void, gte: 2400, label: "VoID graph ≥ 2,400 triples"}
       - {that: by.sd, gte: 30, label: "service-description graph ≥ 30 triples"}
     inv_ids: [aopwiki-sparql-graph-sizes]
@@ -113,8 +113,8 @@ checks:
           http_regex: {url: "https://aopwiki.rdf.bigcat-bioinformatics.org/sparql", re: 'dcterms:modified\s+"([^"]+)"', headers: {Accept: text/turtle}}
     assert:
       - {that: left, eq_path: right, label: "endpoint pav:version == master pav:version"}
-      - {that: left_date, max_age: {warn: 8d, crit: 15d}}
-      - {that: sd_modified_date, max_age: {warn: 8d, crit: 15d}}
+      - {that: left_date, max_age: {warn: 8d, crit: 15d}, label: "loaded release < 8 days old (crit 15)"}
+      - {that: sd_modified_date, max_age: {warn: 8d, crit: 15d}, label: "service description modified < 8 days ago (crit 15)"}
     inv_ids: [aopwiki-sparql-version-fresh, sd-served]
 
   - id: aopwiki-load-integrity
@@ -129,7 +129,7 @@ checks:
       right: {sparql: {file: q/aopwiki/void-distinct-subjects.rq, value: n}}
     assert:
       - {that: equal, eq: true, label: "distinct subjects == VoID void:distinctSubjects"}
-      - {that: left, gte: 33000}
+      - {that: left, gte: 33000, label: "≥ 33,000 distinct subjects loaded"}
     inv_ids: [aopwiki-sparql-load-integrity]
 
   - id: aopwiki-entity-counts
@@ -142,14 +142,14 @@ checks:
       file: q/aopwiki/entity-counts.rq
       pivot: {key: t, value: n}
     assert:
-      - {that: by.AdverseOutcomePathway, gte: 590}
-      - {that: by.KeyEvent, gte: 1580}
-      - {that: by.KeyEventRelationship, gte: 2350}
+      - {that: by.AdverseOutcomePathway, gte: 590, label: "AOPs ≥ 590"}
+      - {that: by.KeyEvent, gte: 1580, label: "Key Events ≥ 1580"}
+      - {that: by.KeyEventRelationship, gte: 2350, label: "KERs ≥ 2350"}
       - {that: by.C54571, gte: 740, label: "stressors ≥ 740"}
       - {that: by.CHEMINF_000000, gte: 420, label: "chemicals ≥ 420"}
-      - {that: by.AdverseOutcomePathway, max_drop_pct: 2, window: 7d}
-      - {that: by.KeyEvent, max_drop_pct: 2, window: 7d}
-      - {that: by.KeyEventRelationship, max_drop_pct: 2, window: 7d}
+      - {that: by.AdverseOutcomePathway, max_drop_pct: 2, window: 7d, label: "AOPs ≤ 2% below their 7-day median"}
+      - {that: by.KeyEvent, max_drop_pct: 2, window: 7d, label: "Key Events ≤ 2% below their 7-day median"}
+      - {that: by.KeyEventRelationship, max_drop_pct: 2, window: 7d, label: "KERs ≤ 2% below their 7-day median"}
     inv_ids: [aopwiki-sparql-entity-counts]
 
   - id: aopwiki-canary-aop1-title
@@ -170,7 +170,7 @@ checks:
     request: {endpoint: "https://aopwiki.rdf.bigcat-bioinformatics.org/sparql", file: q/aopwiki/canary-chebi-iri.rq}
     assert:
       - {that: first.good, eq_path: first.all, label: "all ChEBI IRIs in identifiers.org CHEBI: form"}
-      - {that: first.all, gte: 420}
+      - {that: first.all, gte: 420, label: "≥ 420 ChEBI cross-references"}
     inv_ids: [aopwiki-sparql-canaries]
 
   - id: aopwiki-bridgedb-xrefs

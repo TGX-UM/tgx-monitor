@@ -49,5 +49,5 @@ checks:
       threshold: 2
     assert:
       - {that: crash_looping_count, eq: 0}
-      - {that: killed_count, eq: 0, warn: true}
+      - {that: killed_count, eq: 0, warn: true, label: "no task killed (exit 137/139) in the last day"}
     inv_ids: [infra-task-churn]
