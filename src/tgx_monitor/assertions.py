@@ -174,6 +174,74 @@ def validate(a: Any) -> list[str]:
     return probs
 
 
+def _secs(v: Any) -> str:
+    return f"{float(v) / 1000:g} s"
+
+
+# Plain-language labels for the commonest unlabelled assertions, by (kind or "*", field
+# pattern, operator). An issue title is '<target>: <label> (found <x>)', and without a
+# label it read like code ('run.exit_code == 0 (found 1)'). The label states what should
+# hold; a catalogue label always wins.
+_DEFAULT_LABELS: list[tuple[str, str, str, Callable[[Any, re.Match[str]], str]]] = [
+    ("*", r"status", "eq", lambda v, m: f"answers HTTP {v}"),
+    ("*", r"status", "in", lambda v, m: "answers HTTP " + " or ".join(map(str, v))),
+    ("roundtrip", r"steps\.(\d+)\.status", "eq",
+     lambda v, m: f"step {int(m[1]) + 1} answers HTTP {v}"),
+    ("roundtrip", r"last\.status", "eq", lambda v, m: f"last step answers HTTP {v}"),
+    ("roundtrip", r"completed", "eq", lambda v, m: "every step completed"),
+    ("*", r"latency_ms", "lt", lambda v, m: f"answers within {_secs(v)}"),
+    ("tls", r"verified", "eq", lambda v, m: "TLS certificate verifies"),
+    ("tls", r"is_traefik_default", "eq",
+     lambda v, m: "serves its own certificate, not the proxy's default"),
+    ("tls", r"days_left", "gte", lambda v, m: f"certificate valid ≥ {v} more days"),
+    ("tls", r"covers_host", "eq", lambda v, m: "certificate covers the host name"),
+    ("gha", r"state", "eq", lambda v, m: "workflow enabled on GitHub"),
+    ("gha", r"completed_conclusion", "eq", lambda v, m: "the last completed run succeeded"),
+    ("gha", r"last_success_at", "max_age",
+     lambda v, m: f"a successful run within {v.get('crit') if isinstance(v, dict) else v}"),
+    ("dns", r"consistent", "eq", lambda v, m: "every nameserver gives the same answer"),
+    ("dns", r"node", "eq", lambda v, m: f"points at {v}"),
+    ("dns", r"wildcard", "eq", lambda v, m: "the wildcard record answers"),
+    ("sparql", r"boolean", "eq", lambda v, m: f"the ASK query answers {str(v).lower()}"),
+    ("swarm", r"not_converged_count", "eq",
+     lambda v, m: "every service runs its replicas"),
+    ("swarm", r"crash_looping_count", "eq", lambda v, m: "no service in a crash loop"),
+    ("security", r"exposed", "eq", lambda v, m: "closed to the public"),
+    ("file_age", r"newest_age_h", "lt", lambda v, m: f"newest file under {v} h old"),
+    ("file_age", r"small_count", "eq", lambda v, m: "no suspiciously small file"),
+    ("file_age", r"gzip_ok", "eq", lambda v, m: "the newest archive is intact"),
+    ("job_run", r"ran", "eq", lambda v, m: "ran at its scheduled slot"),
+    ("job_run", r"run\.exit_code", "eq", lambda v, m: f"the run exited with code {v}"),
+    ("registry", r"reachable", "eq", lambda v, m: "registry reachable"),
+    ("host", r"disk", "lt", lambda v, m: f"disk under {v}% full"),
+]
+
+
+def default_label(kind: str, a: dict[str, Any]) -> str | None:
+    """The plain-language label for an unlabelled assertion, when one is known."""
+    if a.get("label") or not isinstance(a.get("that"), str):
+        return None
+    ops = [k for k in a if k not in META_KEYS]
+    if len(ops) != 1:
+        return None
+    op, v = ops[0], a[ops[0]]
+    for k, pat, kop, fn in _DEFAULT_LABELS:
+        if kop != op or k not in ("*", kind) or not (m := re.fullmatch(pat, a["that"])):
+            continue
+        # A yes/no field: the phrase describes its healthy value, so it only fits an
+        # assertion that expects that value (not, say, 'exposed == True').
+        if pat in _HEALTHY and v is not _HEALTHY[pat]:
+            return None
+        return fn(v, m)
+    return None
+
+
+# Yes/no fields above and the value their phrase describes.
+_HEALTHY = {"verified": True, "is_traefik_default": False, "covers_host": True,
+            "consistent": True, "wildcard": True, "exposed": False, "gzip_ok": True,
+            "completed": True, "ran": True, "reachable": True}
+
+
 def describe(a: dict[str, Any]) -> str:
     if a.get("label"):
         return str(a["label"])
@@ -257,13 +325,19 @@ def evaluate(
                        f"{op} {v!r}", got)
         if op in TEXT_OPS:
             s = got if isinstance(got, str) else str(got)
+            # A whole page or JSON document says nothing as "found" (an issue title read
+            # 'found { "type" : "Species", ...'); its length does, and the evidence on the
+            # check page has the text itself.
+            long = len(s) > 120 or "\n" in s
+            seen = f"no match in {len(s)} characters" if long else s[:200]
             if op == "matches":
-                return out(re.search(str(v), s, re.M) is not None, f"/{v}/", s[:200])
+                return out(re.search(str(v), s, re.M) is not None, f"/{v}/", seen)
             if op == "not_matches":
                 m = re.search(str(v), s, re.M)
                 return out(m is None, f"not /{v}/", m.group(0) if m else s[:80])
             if op == "contains":
-                return out(str(v) in s, f"contains {v!r}", s[:200])
+                return out(str(v) in s, f"contains {v!r}",
+                           seen.replace("no match", f"no {str(v)[:40]!r}"))
             return out(str(v) not in s, f"lacks {v!r}", s[:200])
         if op in LEN_OPS:
             n = len(got) if hasattr(got, "__len__") else None

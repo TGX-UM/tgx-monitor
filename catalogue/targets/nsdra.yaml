@@ -134,8 +134,8 @@ checks:
       left: {http_regex: {url: "https://rdap.publicinterestregistry.org/rdap/domain/nsdra.org", re: '"eventAction":\s*"expiration",\s*"eventDate":\s*"([^"]+)"'}, on_error: unknown}
       right: {const: "registration"}
     assert:
-      - {that: left_age_days, lt: -90, warn: true, label: "more than 90 days to expiry"}
-      - {that: left_age_days, lt: -60, label: "more than 60 days to expiry"}
+      - {that: left_days_left, gt: 90, warn: true, label: "days left on the registration > 90"}
+      - {that: left_days_left, gt: 60, label: "days left on the registration > 60"}
     inv_ids: [nsdra-domain-expiry]
 
   - id: nsdra-replicas

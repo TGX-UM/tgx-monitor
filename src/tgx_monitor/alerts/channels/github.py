@@ -8,7 +8,8 @@ token and caches that until five minutes before it expires. ``tgxmon_gh_token`` 
 PAT) is the fallback when the App is not configured or its token cannot be minted.
 
 Payload actions (built by ``router.render``): ``open`` {title, body, labels},
-``reopen`` / ``comment`` / ``close`` {comment}; the issue number comes from the
+``reopen`` / ``comment`` / ``close`` {comment, title (optional: the issue is
+retitled to what fails now)}; the issue number comes from the
 incident (``Message.issue_number``). :meth:`GitHubChannel.open_alert_issues` lists open
 ``alert`` issues for the reconcile loop.
 """
@@ -102,8 +103,11 @@ class GitHubChannel:
                 if not n:
                     return False, {"error": "no issue number for this incident"}
                 steps: list[tuple[str, str, dict[str, Any]]] = []
+                edit: dict[str, Any] = {"title": p["title"]} if p.get("title") else {}
                 if action == "reopen":
-                    steps.append(("PATCH", f"/issues/{n}", {"state": "open"}))
+                    edit["state"] = "open"
+                if edit:
+                    steps.append(("PATCH", f"/issues/{n}", edit))
                 if p.get("comment"):
                     steps.append(("POST", f"/issues/{n}/comments", {"body": p["comment"]}))
                 if action == "close":
