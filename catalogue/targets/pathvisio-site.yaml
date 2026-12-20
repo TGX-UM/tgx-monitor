@@ -17,7 +17,7 @@ checks:
     request: {url: "https://pathvisio.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>PathVisio"}
+      - {that: body, contains: "<title>PathVisio", label: "page has the PathVisio title"}
     inv_ids: [pv-home]
 
   - id: pv-www-redirect
@@ -28,7 +28,7 @@ checks:
     request: {url: "https://www.pathvisio.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: final_url, eq: "https://pathvisio.org/"}
+      - {that: final_url, eq: "https://pathvisio.org/", label: "ends up at https://pathvisio.org/"}
     inv_ids: [pv-home]
 
   - id: pv-downloads
@@ -55,10 +55,10 @@ checks:
       - {that: steps.2.status, eq: 200}
       - {that: steps.3.status, eq: 200}
       - {that: steps.4.status, eq: 200}
-      - {that: captures.zip_len, gte: 10000000}
-      - {that: captures.exe_len, gte: 10000000}
-      - {that: captures.dmg_len, gte: 10000000}
-      - {that: captures.sh_len, gte: 10000000}
+      - {that: captures.zip_len, gte: 10000000, label: "zip download ≥ 10 MB"}
+      - {that: captures.exe_len, gte: 10000000, label: "Windows installer ≥ 10 MB"}
+      - {that: captures.dmg_len, gte: 10000000, label: "macOS installer ≥ 10 MB"}
+      - {that: captures.sh_len, gte: 10000000, label: "Linux installer ≥ 10 MB"}
     inv_ids: [pv-downloads]
 
   - id: pv-plugins-repo
@@ -69,5 +69,5 @@ checks:
     request: {url: "https://pathvisio.github.io/plugins/plugins-repo"}
     assert:
       - {that: status, eq: 200}
-      - {that: size, gte: 4000}
+      - {that: size, gte: 4000, label: "plugin repository page ≥ 4,000 bytes"}
     inv_ids: [pv-plugins-repo]

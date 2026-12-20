@@ -141,6 +141,22 @@ async def test_github_app_auth_open_and_close() -> None:
                                       ("PATCH", "/repos/org/repo/issues/7")]
     assert calls[1][2] == "Bearer ghs_inst" and calls[0][2].startswith("Bearer ey")
     assert [i["number"] for i in await gh.open_alert_issues()] == [7]
+    # A reminder or update carrying a title retitles the issue before commenting.
+    bodies: list[tuple[str, dict]] = []
+
+    def edits(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/access_tokens"):
+            return httpx.Response(201, json={"token": "ghs_inst", "expires_at":
+                                             "2026-11-11T10:00:00Z"})
+        bodies.append((req.method, json.loads(req.content)))
+        return httpx.Response(201 if req.method == "POST" else 200, json={})
+
+    gh = GitHubChannel("org/repo", app_id="1", installation_id="2", app_key=pem,
+                       transport=_mock(edits), now=lambda: T0)
+    ok, _ = await gh.send(Message(3, "github", "reopen", [], {
+        "action": "reopen", "title": "new", "comment": "again"}, 7))
+    assert ok and bodies == [("PATCH", {"title": "new", "state": "open"}),
+                             ("POST", {"body": "again"})]
 
 
 async def test_github_pat_fallback_and_errors() -> None:

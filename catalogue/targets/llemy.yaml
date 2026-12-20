@@ -17,7 +17,7 @@ checks:
     request: {url: "https://llemy.vhp4safety.nl/_stcore/health"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, eq: ok}
+      - {that: body, eq: ok, label: "health endpoint answers 'ok'"}
     inv_ids: [llemy-health]
 
   - id: llemy-root
@@ -28,8 +28,8 @@ checks:
     request: {url: "https://llemy.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/html}
-      - {that: body, contains: "<title>Streamlit"}
+      - {that: headers.content-type, contains: text/html, label: "served as text/html"}
+      - {that: body, contains: "<title>Streamlit", label: "page title starts with Streamlit"}
     inv_ids: [llemy-root]
 
   - id: llemy-browser
@@ -40,7 +40,7 @@ checks:
     purpose: Opens the app in a real browser, the way a user does, to catch errors a simple page load misses.
     request: {url: "https://raw.githubusercontent.com/TGX-UM/tgx-monitor/history/browser/latest.json", page: llemy}
     assert:
-      - {that: page_found, eq: true}
-      - {that: age_h, lt: 26}
-      - {that: page.ok, eq: true}
+      - {that: page_found, eq: true, label: "llemy page is in the browser-run results"}
+      - {that: age_h, lt: 26, label: "browser run < 26 h old"}
+      - {that: page.ok, eq: true, label: "page renders without exceptions"}
     inv_ids: [llemy-render]

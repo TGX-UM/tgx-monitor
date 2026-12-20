@@ -24,7 +24,7 @@ checks:
     request: {url: "https://nsdra.bigcat-bioinformatics.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>NSDRA: NanoSafety Data Reusability Assessment</title>"}
+      - {that: body, contains: "<title>NSDRA: NanoSafety Data Reusability Assessment</title>", label: "page has the NSDRA assessment title"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [nsdra-presence]
 
@@ -36,7 +36,7 @@ checks:
     request: {url: "https://nsdra.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>NSDRA: NanoSafety Data Reusability Assessment</title>"}
+      - {that: body, contains: "<title>NSDRA: NanoSafety Data Reusability Assessment</title>", label: "nsdra.org page has the NSDRA assessment title"}
     inv_ids: [nsdra-presence]
 
   - id: nsdra-https-redirect
@@ -47,7 +47,7 @@ checks:
     request: {url: "http://nsdra.org/", follow: false}
     assert:
       - {that: status, eq: 301}
-      - {that: headers.location, eq: "https://nsdra.org/"}
+      - {that: headers.location, eq: "https://nsdra.org/", label: "redirects to https://nsdra.org/"}
     inv_ids: [nsdra-presence]
 
   - id: nsdra-tls
@@ -111,7 +111,7 @@ checks:
     request: {url: "https://nsdra.bigcat-bioinformatics.org/assessment/00000000-0000-0000-0000-000000000000"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "var jsonStr = `null`"}
+      - {that: body, contains: "var jsonStr = `null`", label: "unknown id comes back as null, not an error"}
     inv_ids: [nsdra-db-path]
 
   - id: nsdra-www
@@ -134,8 +134,8 @@ checks:
       left: {http_regex: {url: "https://rdap.publicinterestregistry.org/rdap/domain/nsdra.org", re: '"eventAction":\s*"expiration",\s*"eventDate":\s*"([^"]+)"'}, on_error: unknown}
       right: {const: "registration"}
     assert:
-      - {that: left_age_days, lt: -90, warn: true, label: "more than 90 days to expiry"}
-      - {that: left_age_days, lt: -60, label: "more than 60 days to expiry"}
+      - {that: left_days_left, gt: 90, warn: true, label: "days left on the registration > 90"}
+      - {that: left_days_left, gt: 60, label: "days left on the registration > 60"}
     inv_ids: [nsdra-domain-expiry]
 
   - id: nsdra-replicas
@@ -147,7 +147,7 @@ checks:
     purpose: Both the web app and its database must be running.
     request: {check: replicas, services: ["nsdra_*"]}
     assert:
-      - {that: checked, eq: 2}
+      - {that: checked, eq: 2, label: "both services found: web app and database"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [nsdra-swarm-replicas]
 
@@ -160,7 +160,7 @@ checks:
     purpose: A web app that keeps crashing gives users errors on and off.
     request: {check: crash_loops, services: ["nsdra_*"], window: 24h, threshold: 3}
     assert:
-      - {that: failed_task_count, eq: 0}
+      - {that: failed_task_count, eq: 0, label: "no failed tasks in the last day"}
       - {that: crash_looping_count, eq: 0}
     inv_ids: [nsdra-swarm-replicas]
 

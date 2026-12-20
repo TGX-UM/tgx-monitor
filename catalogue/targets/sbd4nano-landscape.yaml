@@ -23,7 +23,7 @@ checks:
     request: {url: "https://sbd4nanolandscape.rdf.bigcat-bioinformatics.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>SbD4Nano landscape Snorql UI</title>"}
+      - {that: body, contains: "<title>SbD4Nano landscape Snorql UI</title>", label: "page title is 'SbD4Nano landscape Snorql UI'"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [sbd4nano-ui-presence]
 
@@ -35,7 +35,7 @@ checks:
     request: {url: "http://sbd4nanolandscape.rdf.bigcat-bioinformatics.org/", follow: false}
     assert:
       - {that: status, eq: 301}
-      - {that: headers.location, eq: "https://sbd4nanolandscape.rdf.bigcat-bioinformatics.org/"}
+      - {that: headers.location, eq: "https://sbd4nanolandscape.rdf.bigcat-bioinformatics.org/", label: "redirects to the HTTPS site root"}
     inv_ids: [sbd4nano-ui-presence]
 
   - id: sbd4nano-tls
@@ -73,7 +73,7 @@ checks:
       headers: {Accept: text/turtle}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "sd:Service"}
+      - {that: body, contains: "sd:Service", label: "service description has sd:Service"}
       - {that: body, matches: '(?s)@prefix (ns\d+):\s*<https://sbd4nanolandscape\.rdf\.bigcat-bioinformatics\.org/>.*sd:endpoint\s+\1:sparql', label: "sd:endpoint is the public HTTPS URL"}
     inv_ids: [sbd4nano-sd]
 
@@ -88,8 +88,8 @@ checks:
       pivot: {key: k, value: n}
     assert:
       - {that: status, eq: 200}
-      - {that: by.enm, eq: 199104}
-      - {that: by.landscape, eq: 34552}
+      - {that: by.enm, eq: 199104, label: "eNanoMapper graph has exactly 199,104 triples"}
+      - {that: by.landscape, eq: 34552, label: "landscape graph has exactly 34,552 triples"}
     inv_ids: [sbd4nano-graph-shape]
 
   - id: sbd4nano-classes
@@ -102,9 +102,9 @@ checks:
       file: q/rdf-portals-legacy/sbd4nano-classes.rq
       pivot: {key: k, value: n}
     assert:
-      - {that: by.causalAssertion, eq: 1393}
-      - {that: by.model, eq: 401}
-      - {that: by.dataset, eq: 45}
+      - {that: by.causalAssertion, eq: 1393, label: "exactly 1,393 causal assertions"}
+      - {that: by.model, eq: 401, label: "exactly 401 models"}
+      - {that: by.dataset, eq: 45, label: "exactly 45 datasets"}
     inv_ids: [sbd4nano-class-shape]
 
   - id: sbd4nano-datasets-canary
@@ -116,7 +116,7 @@ checks:
       endpoint: "https://sbd4nanolandscape.rdf.bigcat-bioinformatics.org/sparql"
       file: q/rdf-portals-legacy/sbd4nano-datasets.rq
     assert:
-      - {that: first.n, eq: 45}
+      - {that: first.n, eq: 45, label: "example query finds exactly 45 datasets"}
     inv_ids: [sbd4nano-canary-datasets]
 
   - id: sbd4nano-replicas
@@ -128,6 +128,6 @@ checks:
     purpose: Both the database and the query page must be running.
     request: {check: replicas, services: ["sbd4nano_*"]}
     assert:
-      - {that: checked, eq: 2}
+      - {that: checked, eq: 2, label: "both services found: Virtuoso and Snorql"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [sbd4nano-swarm-replicas]

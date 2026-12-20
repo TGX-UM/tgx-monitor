@@ -22,7 +22,7 @@ checks:
     purpose: Every scheduled job (reloads, backups, updates) depends on this scheduler running.
     request: {check: replicas, services: [cronjobs_scheduler]}
     assert:
-      - {that: by.cronjobs_scheduler.running, eq: 1}
+      - {that: by.cronjobs_scheduler.running, eq: 1, label: "scheduler runs 1 replica"}
     inv_ids: [cron-scheduler-running]
 
   - id: cron-scheduler-fires
@@ -34,7 +34,7 @@ checks:
     request: {service: cronjobs_aopwiki-dashboard-store-build, grace: 30m}
     assert:
       - {that: ran, eq: true, label: "the 04:30 job started on time"}
-      - {that: last_run_age_h, lt: 26}
+      - {that: last_run_age_h, lt: 26, label: "last run started < 26 h ago"}
     inv_ids: [cron-start-job-logged]
 
   - id: cron-scheduler-fires-backup

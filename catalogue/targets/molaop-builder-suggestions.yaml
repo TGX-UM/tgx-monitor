@@ -26,12 +26,12 @@ checks:
     assert:
       - {that: status, eq: 200}
       - {that: latency_ms, lt: 10000}
-      - {that: json.combined_suggestions, len_gte: 5}
+      - {that: json.combined_suggestions, len_gte: 5, label: "≥ 5 pathway suggestions"}
       - {that: body, matches: '"combined_suggestions":\s*\[(?:(?!"embedding_based_suggestions")(?!"pathwayID").)*(?:"pathwayID":\s*"WP\d+"(?:(?!"embedding_based_suggestions")(?!"pathwayID").)*){0,2}"pathwayID":\s*"WP437"',
          label: "WP437 in the top 3 combined suggestions"}
-      - {that: json.combined_suggestions.0.hybrid_score, gt: 0}
-      - {that: json.combined_suggestions.0.hybrid_score, lte: 1}
-      - {that: json.genes_found, gte: 10}
+      - {that: json.combined_suggestions.0.hybrid_score, gt: 0, label: "top suggestion's score above 0"}
+      - {that: json.combined_suggestions.0.hybrid_score, lte: 1, label: "top suggestion's score ≤ 1"}
+      - {that: json.genes_found, gte: 10, label: "≥ 10 genes found for the Key Event"}
     inv_ids: [mb-suggest-wp-canary]
   - id: mb-suggest-go
     kind: http
@@ -45,7 +45,7 @@ checks:
     assert:
       - {that: status, eq: 200}
       - {that: latency_ms, lt: 10000}
-      - {that: json.suggestions, len_gte: 5}
+      - {that: json.suggestions, len_gte: 5, label: "≥ 5 GO suggestions"}
       - {that: body, matches: '"suggestions":\s*\[(?:(?!"total_suggestions")(?!"go_id").)*(?:"go_id":\s*"GO:\d+"(?:(?!"total_suggestions")(?!"go_id").)*){0,4}"go_id":\s*"GO:0038134"',
          label: "GO:0038134 in the top 5 GO suggestions"}
     inv_ids: [mb-suggest-go-reactome-canary]
@@ -61,7 +61,7 @@ checks:
     assert:
       - {that: status, eq: 200}
       - {that: latency_ms, lt: 10000}
-      - {that: json.suggestions, len_gte: 5}
+      - {that: json.suggestions, len_gte: 5, label: "≥ 5 Reactome suggestions"}
       - {that: body, matches: '"suggestions":\s*\[(?:(?!"total_suggestions")(?!"reactome_id").)*(?:"reactome_id":\s*"R-HSA-\d+"(?:(?!"total_suggestions")(?!"reactome_id").)*){0,4}"reactome_id":\s*"R-HSA-177929"',
          label: "R-HSA-177929 in the top 5 Reactome suggestions"}
     inv_ids: [mb-suggest-go-reactome-canary]

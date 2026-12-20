@@ -37,7 +37,7 @@ checks:
     purpose: Catches the nightly score update producing an empty or old result.
     request: {mount: ontoportal-fairness, glob: "save.json", verify_gzip: false}
     assert:
-      - {that: count, eq: 1}
+      - {that: count, eq: 1, label: "exactly one cache file (save.json)"}
       - {that: newest_age_h, lt: 26}
       - {that: newest_size, gt: 1000000, label: "> 1 MB"}
     inv_ids: [fairness-cache-file-age, fc-output-fresh]
@@ -52,7 +52,7 @@ checks:
     request: {url: "https://data.expoportal.biohackeu.bigcat-bioinformatics.org/ofaire?ontologies=AOPO", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status.success, eq: true}
+      - {that: json.status.success, eq: true, label: "AOPO scores request succeeds"}
       - {that: json.status.useCache, eq: true, label: "served from the score cache"}
       - {that: json.ontologies.AOPO.normalizedScore, gte: 1, label: "AOPO has a score"}
     inv_ids: [fairness-cache-coverage]

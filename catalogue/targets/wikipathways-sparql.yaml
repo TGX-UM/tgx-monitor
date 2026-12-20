@@ -45,7 +45,7 @@ checks:
     assert:
       - {that: equal, eq: true, label: "tgx1 and tgx2 serve the same release (a stale Traefik watcher shows here)"}
       - {that: left_age_days, lt: 34, warn: true, label: "served release is due to be replaced on the 12th"}
-      - {that: left_age_days, lt: 36}
+      - {that: left_age_days, lt: 36, label: "served release < 36 days old"}
     inv_ids: [wp-sparql-per-node-release]
 
   - id: wp-sparql-release-current
@@ -73,7 +73,7 @@ checks:
     request: {endpoint: "https://sparql.wikipathways.org/sparql", file: q/wikipathways/pathway-count.rq}
     assert:
       - {that: first.n, gte: 2750, label: "pathways ≥ 2750 (2902 on 2026-11-10)"}
-      - {that: first.n, max_drop_pct: 5, window: 7d}
+      - {that: first.n, max_drop_pct: 5, window: 7d, label: "pathways ≤ 5% below their 7-day median"}
     inv_ids: [wp-sparql-pathway-count]
 
   - id: wp-sparql-wp254
@@ -83,8 +83,8 @@ checks:
     purpose: Asks about a well-known pathway with a known answer, to catch wrong or empty results.
     request: {endpoint: "https://sparql.wikipathways.org/sparql", file: q/wikipathways/wp254-canary.rq}
     assert:
-      - {that: first.title, eq: Apoptosis}
-      - {that: first.org, eq: Homo sapiens}
+      - {that: first.title, eq: Apoptosis, label: "WP254 title is Apoptosis"}
+      - {that: first.org, eq: Homo sapiens, label: "WP254 organism is Homo sapiens"}
       - {that: first.casp3, eq: 1, label: "CASP3 (ncbigene:836) is a gene product of WP254"}
       - {that: first.genes, gte: 50, label: "gene products ≥ 50 (87 on 2026-11-10)"}
     inv_ids: [wp-sparql-wp254-canary, snorql-example-canary]
@@ -109,8 +109,8 @@ checks:
     request: {url: "https://sparql.wikipathways.org/sparql", headers: {Accept: text/turtle}}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/turtle}
-      - {that: body, contains: "sd:endpoint"}
+      - {that: headers.content-type, contains: text/turtle, label: "served as text/turtle"}
+      - {that: body, contains: "sd:endpoint", label: "service description has sd:endpoint"}
     inv_ids: [wp-sparql-sd-void-cors]
 
   - id: wp-sparql-void
@@ -122,10 +122,10 @@ checks:
     request: {url: "https://sparql.wikipathways.org/.well-known/void"}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/turtle}
+      - {that: headers.content-type, contains: text/turtle, label: "served as text/turtle"}
       - {that: size, gte: 10000, label: "VoID ≥ 10 kB (18 kB on 2026-11-10)"}
-      - {that: body, contains: "void:Dataset"}
-      - {that: body, matches: 'data\.wikipathways\.org/\d{8}/'}
+      - {that: body, contains: "void:Dataset", label: "VoID has a void:Dataset"}
+      - {that: body, matches: 'data\.wikipathways\.org/\d{8}/', label: "VoID links a dated data.wikipathways.org release"}
     inv_ids: [wp-sparql-sd-void-cors]
 
   - id: wp-sparql-tls
@@ -164,5 +164,5 @@ checks:
     assert:
       - {that: left, in: [A, B], label: "YummyData rank A or B"}
       - {that: right, gte: 80, label: "YummyData score ≥ 80 (90 on 2026-11-10)"}
-      - {that: evaluated_date, max_age: {warn: 3d, crit: 8d}}
+      - {that: evaluated_date, max_age: {warn: 3d, crit: 8d}, label: "YummyData evaluated < 3 days ago (crit 8)"}
     inv_ids: [wp-sparql-yummydata]

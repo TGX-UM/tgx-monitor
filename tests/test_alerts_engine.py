@@ -363,3 +363,24 @@ def test_issue_lines_say_what_was_found_and_link_the_check(tmp_path) -> None:
     assert router.check_lines(probes) == [line.split(" Found:")[0]]  # Slack: unchanged
     long = router.check_lines(probes, {probes[0][0]: "y" * 500})[0]
     assert len(long) < 320 and long.endswith("\u2026`")
+
+
+def test_issue_title_says_what_went_wrong(tmp_path) -> None:
+    from tgx_monitor.alerts import router
+
+    cat = make_catalogue(tmp_path)
+    t = cat.targets["app-a"]
+    probes = list({c.id: (pid, c) for pid, _via, _t, c in cat.probes()}.values())[:3]
+    assert len(probes) == 3
+    pid = probes[-1][0]
+    found = {pid: "rdf-authors listed for the newest release: found 20261210; size: found 3"}
+    title = router.issue_title(t, probes, found)
+    n = len({c.id for _, c in probes}) - 1
+    assert title == (f"{t.name}: rdf-authors listed for the newest release "
+                     f"(found 20261210) +{n} more")
+    # No summary yet: the check id, not a bare count.
+    assert router.issue_title(t, probes[:1], {}) == f"{t.name}: {probes[0][1].id} failing"
+    assert router.issue_title(t, probes[:1], {probes[0][0]: "no answer: timeout"}) \
+        == f"{t.name}: no answer: timeout"
+    long = router.issue_title(t, probes[:1], {probes[0][0]: "x" * 400})
+    assert len(long) <= 120 and long.endswith("\u2026")

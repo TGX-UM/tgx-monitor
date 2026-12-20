@@ -25,9 +25,9 @@ checks:
     request: {url: "https://webservice.bridgedb.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "Swagger UI"}
+      - {that: body, contains: "Swagger UI", label: "page shows 'Swagger UI'"}
       - {that: size, gte: 20000, label: "page is the 2.1.9 Swagger UI (≥ 20 kB, the 2.1.7 page was 1.2 kB)"}
-      - {that: size, lte: 60000}
+      - {that: size, lte: 60000, label: "page ≤ 60 kB"}
       - {that: latency_ms, lt: 5000}
     inv_ids: [bridgedb-webservice-presence]
   - id: bridgedb-ws-swagger-host
@@ -38,8 +38,8 @@ checks:
     request: {url: "https://swagger.bridgedb.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "Swagger UI"}
-      - {that: size, gte: 20000}
+      - {that: body, contains: "Swagger UI", label: "page shows 'Swagger UI'"}
+      - {that: size, gte: 20000, label: "page ≥ 20 kB"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [bridgedb-webservice-presence]
   - id: bridgedb-ws-cloud-host
@@ -50,8 +50,8 @@ checks:
     request: {url: "https://bridgedb.cloud.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "Swagger UI"}
-      - {that: size, gte: 20000}
+      - {that: body, contains: "Swagger UI", label: "page shows 'Swagger UI'"}
+      - {that: size, gte: 20000, label: "page ≥ 20 kB"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [bridgedb-webservice-presence]
   - id: bridgedb-ws-tls
@@ -64,9 +64,9 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: webservice.bridgedb.org}
-      - {that: san, has: swagger.bridgedb.org}
-      - {that: san, has: bridgedb.cloud.vhp4safety.nl}
+      - {that: san, has: webservice.bridgedb.org, label: "certificate covers webservice.bridgedb.org"}
+      - {that: san, has: swagger.bridgedb.org, label: "certificate covers swagger.bridgedb.org"}
+      - {that: san, has: bridgedb.cloud.vhp4safety.nl, label: "certificate covers bridgedb.cloud.vhp4safety.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [bridgedb-webservice-tls-redirect-dns]
@@ -81,12 +81,12 @@ checks:
         - {url: "http://swagger.bridgedb.org/", follow: false, capture: {swagger: {header: location}}}
         - {url: "http://bridgedb.cloud.vhp4safety.nl/", follow: false, capture: {cloud: {header: location}}}
     assert:
-      - {that: steps.0.status, in: [301, 308]}
-      - {that: steps.1.status, in: [301, 308]}
-      - {that: steps.2.status, in: [301, 308]}
-      - {that: captures.ws, eq: "https://webservice.bridgedb.org/"}
-      - {that: captures.swagger, eq: "https://swagger.bridgedb.org/"}
-      - {that: captures.cloud, eq: "https://bridgedb.cloud.vhp4safety.nl/"}
+      - {that: steps.0.status, in: [301, 308], label: "http on webservice.bridgedb.org redirects with 301 or 308"}
+      - {that: steps.1.status, in: [301, 308], label: "http on swagger.bridgedb.org redirects with 301 or 308"}
+      - {that: steps.2.status, in: [301, 308], label: "http on bridgedb.cloud.vhp4safety.nl redirects with 301 or 308"}
+      - {that: captures.ws, eq: "https://webservice.bridgedb.org/", label: "redirect lands on https://webservice.bridgedb.org/"}
+      - {that: captures.swagger, eq: "https://swagger.bridgedb.org/", label: "redirect lands on https://swagger.bridgedb.org/"}
+      - {that: captures.cloud, eq: "https://bridgedb.cloud.vhp4safety.nl/", label: "redirect lands on https://bridgedb.cloud.vhp4safety.nl/"}
     inv_ids: [bridgedb-webservice-tls-redirect-dns]
   - id: bridgedb-ws-dns-webservice
     kind: dns
@@ -95,7 +95,7 @@ checks:
     purpose: The address must point at our servers, or nobody can reach BridgeDb.
     request: {name: webservice.bridgedb.org, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: node, in: [tgx1, tgx2]}
+      - {that: node, in: [tgx1, tgx2], label: "resolves to a cluster node (tgx1 or tgx2)"}
       - {that: node, eq: tgx1, warn: true, label: "points at tgx1 (tgx2 means a manual DNS failover happened)"}
       - {that: consistent, eq: true}
     inv_ids: [bridgedb-webservice-tls-redirect-dns]
@@ -106,7 +106,7 @@ checks:
     purpose: The address must point at our servers, or users of it cannot reach BridgeDb.
     request: {name: swagger.bridgedb.org, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: node, in: [tgx1, tgx2]}
+      - {that: node, in: [tgx1, tgx2], label: "resolves to a cluster node (tgx1 or tgx2)"}
       - {that: node, eq: tgx1, warn: true, label: "points at tgx1 (tgx2 means a manual DNS failover happened)"}
       - {that: consistent, eq: true}
     inv_ids: [bridgedb-webservice-tls-redirect-dns]
@@ -117,7 +117,7 @@ checks:
     purpose: The address must point at our servers, or users of it cannot reach BridgeDb.
     request: {name: bridgedb.cloud.vhp4safety.nl, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: node, in: [tgx1, tgx2]}
+      - {that: node, in: [tgx1, tgx2], label: "resolves to a cluster node (tgx1 or tgx2)"}
       - {that: node, eq: tgx1, warn: true, label: "points at tgx1 (tgx2 means a manual DNS failover happened)"}
       - {that: consistent, eq: true}
     inv_ids: [bridgedb-webservice-tls-redirect-dns]
@@ -153,7 +153,7 @@ checks:
     request: {check: replicas, services: [bridgedb]}
     assert:
       - {that: not_converged_count, eq: 0}
-      - {that: by.bridgedb.running, gte: 1}
+      - {that: by.bridgedb.running, gte: 1, label: "≥ 1 bridgedb replica running"}
     inv_ids: [bridgedb-webservice-swarm-state]
   - id: bridgedb-ws-crash-loops
     kind: swarm
@@ -176,7 +176,7 @@ checks:
     request: {image: "bigcatum/bridgedb:3.0.31-2.1.9"}
     assert:
       - {that: reachable, eq: true}
-      - {that: digest, eq: "sha256:ab66d008a42bbfcfc8b359e5672ad89dab094ea194153a5c75025a1f2fb05a40"}
+      - {that: digest, eq: "sha256:ab66d008a42bbfcfc8b359e5672ad89dab094ea194153a5c75025a1f2fb05a40", label: "Docker Hub tag still points at the production digest"}
     inv_ids: [bridgedb-webservice-swarm-state]
   - id: bridgedb-ws-contents
     kind: roundtrip
@@ -188,11 +188,11 @@ checks:
     assert:
       - {that: last.status, eq: 200}
       - {that: last.lines, gte: 33, label: "≥ 33 organisms loaded"}
-      - {that: last.tsv_cols, eq: 2}
-      - {that: last.body, matches: "^Human\tHomo sapiens$"}
-      - {that: last.body, matches: "^Mouse\tMus musculus$"}
-      - {that: last.body, matches: "^Rat\tRattus norvegicus$"}
-      - {that: last.body, matches: "^Potato\tSolanum tuberosum$"}
+      - {that: last.tsv_cols, eq: 2, label: "organism list has 2 tab-separated columns"}
+      - {that: last.body, matches: "^Human\tHomo sapiens$", label: "Human (Homo sapiens) listed"}
+      - {that: last.body, matches: "^Mouse\tMus musculus$", label: "Mouse (Mus musculus) listed"}
+      - {that: last.body, matches: "^Rat\tRattus norvegicus$", label: "Rat (Rattus norvegicus) listed"}
+      - {that: last.body, matches: "^Potato\tSolanum tuberosum$", label: "Potato (Solanum tuberosum) listed"}
     inv_ids: [bridgedb-webservice-contents]
   - id: bridgedb-ws-unknown-path
     kind: http
@@ -202,6 +202,6 @@ checks:
     request: {url: "https://webservice.bridgedb.org/definitely-not-a-real-endpoint-xyz"}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/html}
+      - {that: headers.content-type, contains: text/html, label: "unknown path answers with an HTML page"}
       - {that: body, matches: '\AUnrecognized query', label: "body starts with 'Unrecognized query'"}
     inv_ids: [bridgedb-webservice-unknown-path-canary]

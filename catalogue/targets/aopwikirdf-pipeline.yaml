@@ -98,7 +98,7 @@ checks:
       parse_json: true
     assert:
       - {that: status, eq: 200}
-      - {that: json.artifacts.0.expired, eq: false}
+      - {that: json.artifacts.0.expired, eq: false, label: "newest artifact not expired"}
       - {that: json.artifacts.0.size_in_bytes, gte: 5000000, label: "artifact ≥ 5 MB"}
-      - {that: json.artifacts.0.created_at, max_age: {crit: 8d}}
+      - {that: json.artifacts.0.created_at, max_age: {crit: 8d}, label: "newest artifact created under 8 days ago"}
     inv_ids: [gen-artifact]

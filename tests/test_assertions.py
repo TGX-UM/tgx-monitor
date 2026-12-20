@@ -310,3 +310,23 @@ def test_max_age_parses_http_dates():
 def test_ordering_against_none_fails_instead_of_raising():
     o = A.evaluate({"that": "age", "lt": 5}, {"age": None}, NOW)
     assert o.status == "failed" and "assertion error" not in o.found
+
+
+def test_default_labels_read_as_words_and_never_contradict():
+    assert A.default_label("job_run", {"that": "run.exit_code", "eq": 0}) == \
+        "the run exited with code 0"
+    assert A.default_label("roundtrip", {"that": "steps.1.status", "eq": 200}) == \
+        "step 2 answers HTTP 200"
+    assert A.default_label("security", {"that": "exposed", "eq": False}) == \
+        "closed to the public"
+    assert A.default_label("security", {"that": "exposed", "eq": True}) is None
+    assert A.default_label("http", {"that": "status", "eq": 200, "label": "mine"}) is None
+    assert A.default_label("http", {"that": "json.x", "eq": 1}) is None
+
+
+def test_a_failed_match_on_a_long_body_says_so_instead_of_quoting_it():
+    body = '{\n  "type" : "Species",\n' + "x" * 300
+    o = A.evaluate({"that": "body", "matches": "WS"}, {"body": body}, NOW)
+    assert o.status == "failed" and o.found == f"no match in {len(body)} characters"
+    o = A.evaluate({"that": "v", "matches": "^1"}, {"v": "20261210"}, NOW)
+    assert o.found == "20261210"

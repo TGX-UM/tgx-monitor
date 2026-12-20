@@ -32,11 +32,11 @@ checks:
       - {that: by.UPLOADED, max_drop_pct: 5, window: 7d, label: "no sudden drop in submissions"}
       - {that: by.RDF, gte: 112, label: "≥ 112 parsed to RDF"}
       - {that: by.ANNOTATOR, gte: 107, label: "≥ 107 through the annotator"}
-      - {that: by.RDF, monotonic: true}
-      - {that: by.ANNOTATOR, monotonic: true}
-      - {that: by.ERROR_RDF, lte: 12, warn: true}
-      - {that: by.ERROR_FAIRNESS_FOOPS, lte: 6, warn: true}
-      - {that: by.ERROR_DIFF, lte: 5, warn: true}
+      - {that: by.RDF, monotonic: true, label: "parsed-to-RDF count never decreases"}
+      - {that: by.ANNOTATOR, monotonic: true, label: "annotator count never decreases"}
+      - {that: by.ERROR_RDF, lte: 12, warn: true, label: "≤ 12 failed RDF parsing"}
+      - {that: by.ERROR_FAIRNESS_FOOPS, lte: 6, warn: true, label: "≤ 6 failed FAIRness scoring (FOOPS)"}
+      - {that: by.ERROR_DIFF, lte: 5, warn: true, label: "≤ 5 failed diffing"}
     inv_ids: [pipeline-status-histogram, pipeline-backlog]
 
   - id: expoportal-pipeline-activity
@@ -51,8 +51,8 @@ checks:
       file: q/ops-jobs/expoportal-latest-submission.rq
     assert:
       - {that: status, eq: 200}
-      - {that: first.n, gte: 151}
-      - {that: first.latest, max_age: {warn: 30d}}
+      - {that: first.n, gte: 151, label: "≥ 151 ontology submissions"}
+      - {that: first.latest, max_age: {warn: 30d}, label: "newest submission < 30 days old"}
     inv_ids: [pipeline-latest-submission]
 
   - id: expoportal-pipeline-oom

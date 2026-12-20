@@ -25,7 +25,7 @@ checks:
     request: {check: placement}
     assert:
       - {that: pinned_services, eq: [robot, xploreaop], label: "pinned services are exactly robot and xploreaop"}
-      - {that: pinned_on_unavailable_node, len_eq: 0}
+      - {that: pinned_on_unavailable_node, len_eq: 0, label: "no pinned service on a node that is down"}
     inv_ids: [pl-hostname-pins]
 
   - id: swarm-local-images
@@ -50,7 +50,7 @@ checks:
     request: {image: "traefik:v3"}
     assert:
       - {that: reachable, eq: true}
-      - {that: digest, exists: true}
+      - {that: digest, exists: true, label: "Docker Hub returns a digest for the proxy image"}
       - {that: missing_on_nodes, len_eq: 0, warn: true, label: "present on every node (only known inside the cluster)"}
     inv_ids: [pl-registry-resolvable]
 
@@ -75,6 +75,6 @@ checks:
     request:
       ignore: ["ontoportal_*", vhp-platform-pseudo, wikipathways_wikipathways-snorql]
     assert:
-      - {that: changed_count, eq: 0, warn: true}
+      - {that: changed_count, eq: 0, warn: true, label: "no running image changed under the same tag"}
       - {that: node_mismatch, len_eq: 0, warn: true, label: "no service runs different images on the two nodes"}
     inv_ids: [pl-unpinned-latest]

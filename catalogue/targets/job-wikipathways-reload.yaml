@@ -45,9 +45,9 @@ checks:
       grace: 30m
       marker_re: 'triples in graph group http://rdf\.wikipathways\.org/: (\d+)'
     assert:
-      - {that: marker_found, eq: true}
+      - {that: marker_found, eq: true, label: "log has the graph group's triple count"}
       - {that: marker, gte: 11900000, label: "≥ 11.9 million triples"}
-      - {that: marker, max_drop_pct: 10, window: 70d}
+      - {that: marker, max_drop_pct: 10, window: 70d, label: "triple count down ≤ 10% from the 70-day median"}
     inv_ids: [wpr-marker-shape, wp-reload-output]
 
   - id: job-wikipathways-reload-vocab

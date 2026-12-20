@@ -21,9 +21,9 @@ checks:
     request: {url: "http://wikipathways.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: final_url, eq: "https://www.wikipathways.org/"}
-      - {that: redirect_count, lte: 2}
-      - {that: size, gte: 20000}
+      - {that: final_url, eq: "https://www.wikipathways.org/", label: "bare domain lands on https://www.wikipathways.org/"}
+      - {that: redirect_count, lte: 2, label: "at most 2 redirects"}
+      - {that: size, gte: 20000, label: "home page ≥ 20 KB"}
     inv_ids: [web-home-redirects]
 
   - id: web-pathway-page
@@ -34,7 +34,7 @@ checks:
     request: {url: "https://www.wikipathways.org/pathways/WP254.html"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "Apoptosis (WP254) - Homo sapiens | WikiPathways"}
+      - {that: body, contains: "Apoptosis (WP254) - Homo sapiens | WikiPathways", label: "page title 'Apoptosis (WP254) - Homo sapiens | WikiPathways'"}
     inv_ids: [web-pathway-page]
 
   - id: web-pathway-404
@@ -57,13 +57,13 @@ checks:
     assert:
       - {that: status, eq: 200}
       - {that: json, len_gte: 2100, label: "search entries ≥ 2100 (2218 on 2026-11-10)"}
-      - {that: json.0.wpid, exists: true}
-      - {that: json.0.title, exists: true}
-      - {that: json.0.organisms, exists: true}
-      - {that: json.0.url, exists: true}
-      - {that: json.0.last-edited, exists: true}
-      - {that: body, matches: '"wpid"\s*:\s*"WP554"'}
-      - {that: body, contains: "ACE inhibitor pathway"}
+      - {that: json.0.wpid, exists: true, label: "search entries have a wpid"}
+      - {that: json.0.title, exists: true, label: "search entries have a title"}
+      - {that: json.0.organisms, exists: true, label: "search entries have organisms"}
+      - {that: json.0.url, exists: true, label: "search entries have a url"}
+      - {that: json.0.last-edited, exists: true, label: "search entries have last-edited"}
+      - {that: body, matches: '"wpid"\s*:\s*"WP554"', label: "search index lists WP554"}
+      - {that: body, contains: "ACE inhibitor pathway", label: "search index has 'ACE inhibitor pathway'"}
       - {that: size, lt: 4000000, warn: true, label: "index under the monitor's 4 MB body cap (3.5 MB on 2026-11-10)"}
     inv_ids: [web-search-index]
 
@@ -88,13 +88,13 @@ checks:
     request: {url: "https://www.wikipathways.org/json/listPathways.json", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.organisms, len_gte: 39}
-      - {that: json.organisms.0.latin, exists: true}
-      - {that: json.organisms.0.pathways.0.id, exists: true}
-      - {that: json.organisms.0.pathways.0.url, exists: true}
-      - {that: json.organisms.0.pathways.0.name, exists: true}
-      - {that: json.organisms.0.pathways.0.species, exists: true}
-      - {that: json.organisms.0.pathways.0.revision, exists: true}
+      - {that: json.organisms, len_gte: 39, label: "≥ 39 organisms in the pathway list"}
+      - {that: json.organisms.0.latin, exists: true, label: "organisms have a latin name"}
+      - {that: json.organisms.0.pathways.0.id, exists: true, label: "pathways have an id"}
+      - {that: json.organisms.0.pathways.0.url, exists: true, label: "pathways have a url"}
+      - {that: json.organisms.0.pathways.0.name, exists: true, label: "pathways have a name"}
+      - {that: json.organisms.0.pathways.0.species, exists: true, label: "pathways have a species"}
+      - {that: json.organisms.0.pathways.0.revision, exists: true, label: "pathways have a revision"}
     inv_ids: [web-json-api]
 
   - id: web-json-info
@@ -106,7 +106,7 @@ checks:
     request: {url: "https://www.wikipathways.org/json/getPathwayInfo.json"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: '"pathwayInfo"'}
+      - {that: body, contains: '"pathwayInfo"', label: "pathway-info file has 'pathwayInfo'"}
       - {that: size, gte: 1000000, label: "≥ 1 MB (1.2 MB on 2026-11-10)"}
     inv_ids: [web-json-api]
 
@@ -124,12 +124,12 @@ checks:
     assert:
       - {that: completed, eq: true}
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.content_type, contains: image/svg+xml}
+      - {that: steps.0.content_type, contains: image/svg+xml, label: "WP254 diagram served as SVG"}
       - {that: steps.1.status, eq: 200}
-      - {that: steps.1.body, contains: 'Version="WP254_r'}
+      - {that: steps.1.body, contains: 'Version="WP254_r', label: "WP254 GPML has a WP254 revision Version"}
       - {that: last.status, eq: 200}
-      - {that: last.first_line, matches: '^Label\tType\tIdentifier\t'}
-      - {that: last.lines, gte: 50}
+      - {that: last.first_line, matches: '^Label\tType\tIdentifier\t', label: "data-node table header starts Label, Type, Identifier"}
+      - {that: last.lines, gte: 50, label: "data-node table ≥ 50 lines"}
     inv_ids: [web-assets]
 
   - id: web-identifiers-org
@@ -140,8 +140,8 @@ checks:
     request: {url: "https://identifiers.org/wikipathways:WP254"}
     assert:
       - {that: status, eq: 200}
-      - {that: final_url, eq: "https://www.wikipathways.org/instance/WP254"}
-      - {that: body, contains: "pathways/WP254.html"}
+      - {that: final_url, eq: "https://www.wikipathways.org/instance/WP254", label: "identifiers.org lands on www.wikipathways.org/instance/WP254"}
+      - {that: body, contains: "pathways/WP254.html", label: "landing page links pathways/WP254.html"}
     inv_ids: [web-legacy-resolution]
 
   - id: web-legacy-index-php
@@ -152,7 +152,7 @@ checks:
     request: {url: "https://www.wikipathways.org/index.php/Pathway:WP254"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "pathways/WP254.html"}
+      - {that: body, contains: "pathways/WP254.html", label: "landing page links pathways/WP254.html"}
     inv_ids: [web-legacy-resolution]
 
   - id: web-deploy-workflow

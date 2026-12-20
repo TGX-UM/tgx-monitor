@@ -18,5 +18,5 @@ checks:
     request: {url: "https://www.maastrichtuniversity.nl/research/bioinformatics"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: BiGCaT}
+      - {that: body, contains: BiGCaT, label: "page mentions BiGCaT"}
     inv_ids: [bigcat-um-page]

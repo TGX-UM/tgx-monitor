@@ -18,8 +18,8 @@ checks:
     request: {url: "https://robot.vhp4safety.nl/ui"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>ROBOT"}
-      - {that: size, gt: 20000}
+      - {that: body, contains: "<title>ROBOT", label: "page title starts with 'ROBOT'"}
+      - {that: size, gt: 20000, label: "page larger than 20,000 bytes"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [robot-ui]
 
@@ -31,8 +31,8 @@ checks:
     request: {url: "https://robot.vhp4safety.nl/openapi.json", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.info.title, eq: PBPK FAIR Platform API (v1)}
-      - {that: json.paths, len_gte: 45}
+      - {that: json.info.title, eq: PBPK FAIR Platform API (v1), label: "API title is 'PBPK FAIR Platform API (v1)'"}
+      - {that: json.paths, len_gte: 45, label: "≥ 45 API paths"}
     inv_ids: [robot-openapi]
 
   - id: robot-auth-config
@@ -45,10 +45,10 @@ checks:
     request: {url: "https://robot.vhp4safety.nl/v1/auth/config", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.orcid_use_sandbox, eq: false}
-      - {that: json.orcid_base_url, eq: "https://orcid.org"}
-      - {that: json.redirect_uri, eq: "https://robot.vhp4safety.nl/v1/auth/orcid/callback"}
-      - {that: json.cookie_secure, eq: true}
+      - {that: json.orcid_use_sandbox, eq: false, label: "uses production ORCID, not the sandbox"}
+      - {that: json.orcid_base_url, eq: "https://orcid.org", label: "ORCID base URL is https://orcid.org"}
+      - {that: json.redirect_uri, eq: "https://robot.vhp4safety.nl/v1/auth/orcid/callback", label: "callback is robot.vhp4safety.nl/v1/auth/orcid/callback"}
+      - {that: json.cookie_secure, eq: true, label: "session cookies marked secure"}
     inv_ids: [robot-auth-config]
 
   - id: robot-auth-gate
@@ -65,9 +65,9 @@ checks:
         - {url: /v1/form-spec/pbpk}
     assert:
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.json.authenticated, eq: false}
+      - {that: steps.0.json.authenticated, eq: false, label: "anonymous visitor reported as signed out"}
       - {that: steps.1.status, eq: 401}
-      - {that: last.json.login_url, eq: /v1/auth/login}
+      - {that: last.json.login_url, eq: /v1/auth/login, label: "protected form points to /v1/auth/login"}
     inv_ids: [robot-auth-gate]
 
   - id: robot-data
@@ -79,8 +79,8 @@ checks:
     purpose: Catches the user database going missing or getting damaged.
     request: {mount: robot-data, glob: pbpk.db, verify_gzip: false}
     assert:
-      - {that: count, eq: 1}
-      - {that: newest_size, gte: 100000}
+      - {that: count, eq: 1, label: "exactly one user database file"}
+      - {that: newest_size, gte: 100000, label: "user database ≥ 100,000 bytes"}
     inv_ids: [robot-data-presence]
 
   - id: robot-backup
@@ -120,7 +120,7 @@ checks:
     purpose: ROBOT can only run on one server; if its program disappears there, it cannot start at all.
     request: {check: local_images, services: [robot]}
     assert:
-      - {that: by.robot, has: tgx1}
+      - {that: by.robot, has: tgx1, label: "ROBOT image present on tgx1"}
     inv_ids: [robot-pin-risk]
 
   - id: robot-tls

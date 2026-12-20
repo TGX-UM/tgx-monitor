@@ -17,7 +17,7 @@ checks:
     request: {url: "https://cytargetlinker.github.io/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>Welcome to CyTargetLinker!"}
+      - {that: body, contains: "<title>Welcome to CyTargetLinker!", label: "page title is 'Welcome to CyTargetLinker!'"}
     inv_ids: [ctl-site]
 
   - id: ctl-linksets-page
@@ -28,8 +28,8 @@ checks:
     request: {url: "https://cytargetlinker.github.io/pages/linksets"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "CyTargetLinker"}
-      - {that: size, gte: 3000}
+      - {that: body, contains: "CyTargetLinker", label: "page mentions CyTargetLinker"}
+      - {that: size, gte: 3000, label: "page ≥ 3000 bytes"}
     inv_ids: [ctl-site]
 
   - id: ctl-appstore
@@ -40,7 +40,7 @@ checks:
     request: {url: "https://apps.cytoscape.org/apps/cytargetlinker"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "CyTargetLinker"}
+      - {that: body, contains: "CyTargetLinker", label: "App Store page mentions CyTargetLinker"}
     inv_ids: [ctl-appstore]
 
   - id: ctl-tls

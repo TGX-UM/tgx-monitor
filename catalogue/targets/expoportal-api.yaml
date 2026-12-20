@@ -23,10 +23,10 @@ checks:
     request: {url: "https://data.expoportal.biohackeu.bigcat-bioinformatics.org/", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.acronym, exists: true}
-      - {that: json.federated_portals, exists: true}
+      - {that: json.acronym, exists: true, label: "catalogue record has an acronym"}
+      - {that: json.federated_portals, exists: true, label: "catalogue record lists federated portals"}
       - {that: json.numberOfArtefacts, gte: 126, label: "at least 126 ontologies (133 today)"}
-      - {that: json.numberOfArtefacts, max_drop_pct: 5, window: 7d}
+      - {that: json.numberOfArtefacts, max_drop_pct: 5, window: 7d, label: "artefact count drops ≤ 5% vs its 7-day median"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [expoportal-api-root]
 
@@ -39,7 +39,7 @@ checks:
       url: "https://data.expoportal.biohackeu.bigcat-bioinformatics.org/ontologies"
       expect_status: [401]
     assert:
-      - {that: reachable, eq: true}
+      - {that: reachable, eq: true, label: "protected /ontologies resource answers"}
       - {that: exposed, eq: false}
     inv_ids: [expoportal-api-security-canary]
 
@@ -53,10 +53,10 @@ checks:
     request: {url: "https://data.expoportal.biohackeu.bigcat-bioinformatics.org/ofaire", params: {ontologies: "STY,AOPO"}, parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status.success, eq: true}
-      - {that: json.ontologies, len_eq: 2}
-      - {that: json.ontologies.STY.normalizedScore, gt: 0}
-      - {that: json.ontologies.AOPO.normalizedScore, gt: 0}
+      - {that: json.status.success, eq: true, label: "O'FAIRe reports success"}
+      - {that: json.ontologies, len_eq: 2, label: "scores for 2 ontologies (AOPO and STY)"}
+      - {that: json.ontologies.STY.normalizedScore, gt: 0, label: "STY FAIRness score > 0"}
+      - {that: json.ontologies.AOPO.normalizedScore, gt: 0, label: "AOPO FAIRness score > 0"}
       - {that: headers.content-type, contains: "UTF-8", warn: true, label: "served as UTF-8 (it is ISO-8859-1 today)"}
     inv_ids: [expoportal-ofaire-shape]
 

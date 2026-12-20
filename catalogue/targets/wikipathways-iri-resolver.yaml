@@ -26,7 +26,7 @@ checks:
     request: {url: "https://rdf.wikipathways.org/_health", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status, eq: ok}
+      - {that: json.status, eq: ok, label: "resolver reports status ok"}
     inv_ids: [wpiri-health-sparql, wpiri-per-node-origin]
 
   - id: wpiri-health-sparql
@@ -37,8 +37,8 @@ checks:
     request: {url: "https://rdf.wikipathways.org/_health?check_sparql=1", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status, eq: ok}
-      - {that: json.sparql, eq: ok}
+      - {that: json.status, eq: ok, label: "resolver reports status ok"}
+      - {that: json.sparql, eq: ok, label: "SPARQL backend reports ok"}
     inv_ids: [wpiri-health-sparql]
 
   - id: wpiri-resolve
@@ -64,14 +64,14 @@ checks:
       - {that: completed, eq: true}
       - {that: captures.path, matches: '^Pathway/WP254_r\d+/', label: "SPARQL returned a current WP254 IRI"}
       - {that: steps.1.status, eq: 200}
-      - {that: steps.1.content_type, contains: text/turtle}
-      - {that: steps.1.body, contains: "WP254_r"}
-      - {that: steps.1.body, contains: "wp:"}
+      - {that: steps.1.content_type, contains: text/turtle, label: "Turtle served as text/turtle"}
+      - {that: steps.1.body, contains: "WP254_r", label: "Turtle names a WP254 revision"}
+      - {that: steps.1.body, contains: "wp:", label: "Turtle uses the wp: vocabulary"}
       - {that: steps.2.status, eq: 200}
-      - {that: steps.2.content_type, contains: text/html}
-      - {that: steps.2.body, contains: "<title>http://rdf.wikipathways.org/Pathway/WP254_r"}
+      - {that: steps.2.content_type, contains: text/html, label: "HTML served as text/html"}
+      - {that: steps.2.body, contains: "<title>http://rdf.wikipathways.org/Pathway/WP254_r", label: "HTML title is the WP254 revision IRI"}
       - {that: steps.3.status, eq: 200}
-      - {that: steps.3.content_type, contains: application/ld+json}
+      - {that: steps.3.content_type, contains: application/ld+json, label: "JSON-LD served as application/ld+json"}
     inv_ids: [wpiri-resolve-current-iri, wpiri-conneg]
 
   - id: wpiri-unknown-404
@@ -92,7 +92,7 @@ checks:
     request: {url: "https://rdf.wikipathways.org/", follow: false}
     assert:
       - {that: status, eq: 302}
-      - {that: headers.location, eq: "https://www.wikipathways.org/rdf.html"}
+      - {that: headers.location, eq: "https://www.wikipathways.org/rdf.html", label: "redirects to https://www.wikipathways.org/rdf.html"}
     inv_ids: [wpiri-root-redirect]
 
   - id: wpiri-tls-origin

@@ -23,7 +23,7 @@ checks:
     request: {url: "https://platform.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "Virtual Human Platform"}
+      - {that: body, contains: "Virtual Human Platform", label: "page shows 'Virtual Human Platform'"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [vhp-presence-pages]
   - id: vhp-pages
@@ -59,7 +59,7 @@ checks:
     request: {url: "http://platform.vhp4safety.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, eq: "https://platform.vhp4safety.nl/"}
+      - {that: headers.location, eq: "https://platform.vhp4safety.nl/", label: "redirects to https://platform.vhp4safety.nl/"}
     inv_ids: [vhp-presence-pages]
   - id: vhp-tls
     kind: tls
@@ -71,7 +71,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: platform.vhp4safety.nl}
+      - {that: san, has: platform.vhp4safety.nl, label: "certificate covers platform.vhp4safety.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [vhp-presence-pages]
@@ -97,10 +97,10 @@ checks:
     request: {url: "https://platform.vhp4safety.nl/get_compound_properties/Q5071", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.0.label, eq: Cisplatin}
-      - {that: json.0.formula, eq: "Cl₂H₄N₂Pt"}
-      - {that: json.0.SMILES, contains: Pt}
-      - {that: json.0.inchi, matches: '^InChI=1S/2ClH\.2H3N\.Pt'}
+      - {that: json.0.label, eq: Cisplatin, label: "compound label is 'Cisplatin'"}
+      - {that: json.0.formula, eq: "Cl₂H₄N₂Pt", label: "formula is Cl₂H₄N₂Pt"}
+      - {that: json.0.SMILES, contains: Pt, label: "SMILES contains Pt"}
+      - {that: json.0.inchi, matches: '^InChI=1S/2ClH\.2H3N\.Pt', label: "InChI is cisplatin's (2ClH.2H3N.Pt)"}
     inv_ids: [vhp-compound-known-answer]
   - id: vhp-image-main
     kind: registry

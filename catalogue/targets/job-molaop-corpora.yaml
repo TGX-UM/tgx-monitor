@@ -122,7 +122,7 @@ checks:
       - {that: schedule, eq: "0 3 * * 2", label: "scheduled Tuesdays 03:00 UTC"}
       - {that: ran, eq: true}
       - {that: run.exit_code, eq: 0}
-      - {that: marker_found, eq: true}
+      - {that: marker_found, eq: true, label: "log says Builder restarted or no rebuild pending"}
     inv_ids: [ac-last-run, corp-apply-marker]
 
   - id: corpora-marker-cleared
@@ -145,7 +145,7 @@ checks:
     purpose: Catches the Builder's copy of Key Event links going stale.
     request: {mount: molaop-builder-data, glob: "ker_adjacency.json"}
     assert:
-      - {that: count, eq: 1}
+      - {that: count, eq: 1, label: "ker_adjacency.json snapshot exists"}
       - {that: newest_age_h, lt: 1440, label: "≤ 60 days old"}
     inv_ids: [corp-static-snapshots-age]
 
@@ -157,7 +157,7 @@ checks:
     purpose: Catches the Builder's copy of which Key Events belong to which AOP going stale.
     request: {mount: molaop-builder-data, glob: "ke_aop_membership.json"}
     assert:
-      - {that: count, eq: 1}
+      - {that: count, eq: 1, label: "ke_aop_membership.json snapshot exists"}
       - {that: newest_age_h, lt: 1440, label: "≤ 60 days old"}
     inv_ids: [corp-static-snapshots-age]
 
@@ -169,6 +169,6 @@ checks:
     purpose: Catches the Builder's copy of the AOPs' OECD status going stale.
     request: {mount: molaop-builder-data, glob: "aop_oecd_status.json"}
     assert:
-      - {that: count, eq: 1}
+      - {that: count, eq: 1, label: "aop_oecd_status.json snapshot exists"}
       - {that: newest_age_h, lt: 1440, label: "≤ 60 days old"}
     inv_ids: [corp-static-snapshots-age]

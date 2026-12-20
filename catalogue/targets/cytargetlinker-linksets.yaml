@@ -25,7 +25,7 @@ checks:
       parse_json: true
     assert:
       - {that: status, eq: 200}
-      - {that: json.hits.hits.0.created, max_age: {crit: 100d}}
+      - {that: json.hits.hits.0.created, max_age: {crit: 100d}, label: "newest Zenodo linkset version < 100 days old"}
       - {that: json.hits.hits.0.files, len_gte: 13, label: "≥ 13 files in the newest version"}
       - {that: json.hits.hits.0.metadata.version, monotonic: true, label: "WikiPathways release label never goes back"}
     inv_ids: [ctl-zenodo-latest]

@@ -24,7 +24,7 @@ checks:
     request: {url: "https://chemblmirror.rdf.bigcat-bioinformatics.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>SNORQL: A SPARQL Explorer for the ChEMBL RDF</title>"}
+      - {that: body, contains: "<title>SNORQL: A SPARQL Explorer for the ChEMBL RDF</title>", label: "page title 'SNORQL: A SPARQL Explorer for the ChEMBL RDF'"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [chembl-ui-presence]
 
@@ -36,7 +36,7 @@ checks:
     request: {url: "http://chemblmirror.rdf.bigcat-bioinformatics.org/", follow: false}
     assert:
       - {that: status, eq: 301}
-      - {that: headers.location, eq: "https://chemblmirror.rdf.bigcat-bioinformatics.org/"}
+      - {that: headers.location, eq: "https://chemblmirror.rdf.bigcat-bioinformatics.org/", label: "redirects to https://chemblmirror.rdf.bigcat-bioinformatics.org/"}
     inv_ids: [chembl-ui-presence]
 
   - id: chembl-tls
@@ -74,7 +74,7 @@ checks:
       headers: {Accept: text/turtle}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "sd:Service"}
+      - {that: body, contains: "sd:Service", label: "service description has sd:Service"}
       - {that: body, matches: '(?s)@prefix (ns\d+):\s*<https://chemblmirror\.rdf\.bigcat-bioinformatics\.org/>.*sd:endpoint\s+\1:sparql', label: "sd:endpoint is the public HTTPS URL"}
     inv_ids: [chembl-sd]
 
@@ -88,9 +88,9 @@ checks:
       file: q/rdf-portals-legacy/chembl-aspirin.rq
     assert:
       - {that: status, eq: 200}
-      - {that: first.label, eq: ASPIRIN}
-      - {that: first.id, eq: CHEMBL25}
-      - {that: first.type, eq: "http://rdf.ebi.ac.uk/terms/chembl#SmallMolecule"}
+      - {that: first.label, eq: ASPIRIN, label: "CHEMBL25 is labelled ASPIRIN"}
+      - {that: first.id, eq: CHEMBL25, label: "lookup returns id CHEMBL25"}
+      - {that: first.type, eq: "http://rdf.ebi.ac.uk/terms/chembl#SmallMolecule", label: "CHEMBL25 is a chembl:SmallMolecule"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [chembl-canary-aspirin]
 
@@ -103,9 +103,9 @@ checks:
       endpoint: "https://chemblmirror.rdf.bigcat-bioinformatics.org/sparql"
       file: q/rdf-portals-legacy/chembl-mechanism.rq
     assert:
-      - {that: count, eq: 1}
-      - {that: first.mech, eq: Cyclooxygenase inhibitor}
-      - {that: first.target, eq: "http://rdf.ebi.ac.uk/resource/chembl/target/CHEMBL2094253"}
+      - {that: count, eq: 1, label: "exactly 1 mechanism for aspirin"}
+      - {that: first.mech, eq: Cyclooxygenase inhibitor, label: "aspirin mechanism is 'Cyclooxygenase inhibitor'"}
+      - {that: first.target, eq: "http://rdf.ebi.ac.uk/resource/chembl/target/CHEMBL2094253", label: "aspirin target is CHEMBL2094253"}
     inv_ids: [chembl-canary-mechanism]
 
   - id: chembl-classes
@@ -118,8 +118,8 @@ checks:
       file: q/rdf-portals-legacy/chembl-classes.rq
       pivot: {key: k, value: n}
     assert:
-      - {that: by.singleProtein, eq: 9092}
-      - {that: by.document, eq: 88629}
+      - {that: by.singleProtein, eq: 9092, label: "9092 single proteins in the release"}
+      - {that: by.document, eq: 88629, label: "88629 documents in the release"}
     inv_ids: [chembl-class-shape]
 
   - id: chembl-version
@@ -146,7 +146,7 @@ checks:
     purpose: Both the database and the query page must be running.
     request: {check: replicas, services: ["chembl_*"]}
     assert:
-      - {that: checked, eq: 2}
+      - {that: checked, eq: 2, label: "2 chembl_* services checked"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [chembl-swarm-replicas]
 
@@ -160,5 +160,5 @@ checks:
     request: {check: crash_loops, services: ["chembl_*"], window: 24h, threshold: 3}
     assert:
       - {that: crash_looping_count, eq: 0}
-      - {that: killed_count, eq: 0, warn: true}
+      - {that: killed_count, eq: 0, warn: true, label: "no Virtuoso crash (exit 139) in the last day"}
     inv_ids: [chembl-swarm-replicas]

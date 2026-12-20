@@ -20,9 +20,9 @@ checks:
     request: {url: "https://aopwiki-dashboard.vhp4safety.nl/health", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status, eq: healthy}
+      - {that: json.status, eq: healthy, label: "dashboard reports status healthy"}
       - {that: json.plots_loaded, matches: '^(\d+)/\1$', label: "all startup plots loaded (n/n)"}
-      - {that: json.sparql_endpoint, eq: up}
+      - {that: json.sparql_endpoint, eq: up, label: "SPARQL endpoint reported up"}
       - {that: latency_ms, lt: 3000, warn: true}
     inv_ids: [dash-health]
 
@@ -34,7 +34,7 @@ checks:
     request: {url: "https://aopwiki-dashboard.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>AOP-Wiki RDF Dashboard</title>"}
+      - {that: body, contains: "<title>AOP-Wiki RDF Dashboard</title>", label: "home page has its 'AOP-Wiki RDF Dashboard' title"}
     inv_ids: [dash-home]
 
   - id: aopwiki-dashboard-tls
@@ -47,7 +47,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: aopwiki-dashboard.vhp4safety.nl}
+      - {that: san, has: aopwiki-dashboard.vhp4safety.nl, label: "certificate covers aopwiki-dashboard.vhp4safety.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [dash-home]
@@ -60,7 +60,7 @@ checks:
     request: {url: "http://aopwiki-dashboard.vhp4safety.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, matches: '^https://aopwiki-dashboard\.vhp4safety\.nl/'}
+      - {that: headers.location, matches: '^https://aopwiki-dashboard\.vhp4safety\.nl/', label: "redirects to https://aopwiki-dashboard.vhp4safety.nl/"}
     inv_ids: [dash-home]
 
   - id: aopwiki-dashboard-versions
@@ -236,14 +236,14 @@ checks:
     request: {url: "https://aopwiki-dashboard.vhp4safety.nl/api/v2/data/aop_entity_counts_absolute", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.meta.complete, eq: true}
-      - {that: json.meta.columns.0.name, eq: version}
-      - {that: json.meta.columns.1.name, eq: Entity}
-      - {that: json.meta.columns.2.name, eq: Count}
-      - {that: json.meta.columns.2.type, eq: integer}
+      - {that: json.meta.complete, eq: true, label: "entity-count data marked complete"}
+      - {that: json.meta.columns.0.name, eq: version, label: "first column is version"}
+      - {that: json.meta.columns.1.name, eq: Entity, label: "second column is Entity"}
+      - {that: json.meta.columns.2.name, eq: Count, label: "third column is Count"}
+      - {that: json.meta.columns.2.type, eq: integer, label: "Count column typed integer"}
       - {that: json.meta.rows, gte: 140, label: "≥ 140 rows (35 releases × 4 entities)"}
-      - {that: json.data.Count, len_gte: 140}
-      - {that: headers.etag, exists: true}
+      - {that: json.data.Count, len_gte: 140, label: "≥ 140 Count values"}
+      - {that: headers.etag, exists: true, label: "data response carries an ETag"}
     inv_ids: [dash-data-shape]
 
   - id: aopwiki-dashboard-features
@@ -261,11 +261,11 @@ checks:
     assert:
       - {that: completed, eq: true}
       - {that: steps.0.json.aops, len_gte: 590, label: "≥ 590 AOPs listed"}
-      - {that: steps.0.json.aops.0.number, eq: 1}
+      - {that: steps.0.json.aops.0.number, eq: 1, label: "AOP list starts with AOP 1"}
       - {that: steps.1.json.elements, len_gte: 3000, label: "network ≥ 3,000 elements"}
-      - {that: steps.1.json.version, exists: true}
+      - {that: steps.1.json.version, exists: true, label: "network graph names its release version"}
       - {that: steps.2.status, eq: 200, label: "AOP 1 page loads"}
       - {that: last.status, eq: 200}
-      - {that: last.headers.content-type, contains: text/csv}
-      - {that: last.size, gte: 1000}
+      - {that: last.headers.content-type, contains: text/csv, label: "CSV download is text/csv"}
+      - {that: last.size, gte: 1000, label: "CSV download ≥ 1,000 bytes"}
     inv_ids: [dash-features]

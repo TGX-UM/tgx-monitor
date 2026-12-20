@@ -69,7 +69,7 @@ checks:
     purpose: The monthly switch reads this note to know which copy is live; without it, the switch can't run safely.
     request: {mount: wikipathways-state, file: live.state, format: text}
     assert:
-      - {that: exists, eq: true}
+      - {that: exists, eq: true, label: "live.state pointer file exists"}
       - {that: text, matches: '^\s*ep2?\s*$', label: "live.state is ep or ep2"}
     inv_ids: [wp-bg-live-pointer-agree]
 
@@ -81,7 +81,7 @@ checks:
     purpose: This is what sends user traffic to the live copy; a half-finished switch would break it.
     request: {mount: traefik-dynamic, file: wikipathways.yml, format: text}
     assert:
-      - {that: exists, eq: true}
+      - {that: exists, eq: true, label: "Traefik route file wikipathways.yml exists"}
       - {that: text, matches: '^\s*-\s*url:\s*"?http://wikipathways-ep2?:8890"?\s*$', label: "the url line names wikipathways-ep or -ep2"}
       - {that: text, not_matches: '^\s*-\s*url:[\s\S]*^\s*-\s*url:', label: "exactly one url line (a half-done switch leaves two)"}
     inv_ids: [wp-bg-live-pointer-agree]
@@ -109,7 +109,7 @@ checks:
     purpose: The switch only goes live with a copy marked as fully loaded; this mark must be there.
     request: {mount: wikipathways-ep-data, file: .load-ok, format: text}
     assert:
-      - {that: exists, eq: true}
+      - {that: exists, eq: true, label: "ep has a .load-ok marker"}
       - {that: fields.0, matches: '^\d{8}$', label: "marker starts with the release YYYYMMDD"}
     inv_ids: [wp-bg-offline-ready]
 
@@ -121,7 +121,7 @@ checks:
     purpose: The switch only goes live with a copy marked as fully loaded; this mark must be there.
     request: {mount: wikipathways-ep2-data, file: .load-ok, format: text}
     assert:
-      - {that: exists, eq: true}
+      - {that: exists, eq: true, label: "ep2 has a .load-ok marker"}
       - {that: fields.0, matches: '^\d{8}$', label: "marker starts with the release YYYYMMDD"}
     inv_ids: [wp-bg-offline-ready]
 
@@ -138,7 +138,7 @@ checks:
       threshold: 1
     assert:
       - {that: failed_task_count, eq: 0, label: "no failed Virtuoso task in 24 h (then run wp-bg-nameless-iri by hand)"}
-      - {that: killed_count, eq: 0}
+      - {that: killed_count, eq: 0, label: "no killed Virtuoso task in 24 h"}
     inv_ids: [wp-bg-task-restarts]
 
   - id: wp-bg-layers-ep
@@ -157,7 +157,7 @@ checks:
       - {that: by.gpml, gte: 8466000, label: "gpml layer ≥ 90% of 9,406,772"}
       - {that: by.authors, gte: 63000, label: "authors layer ≥ 90% of 70,256"}
       - {that: by.ontologies, gte: 1073000, label: "ontologies layer ≥ 90% of 1,193,161"}
-      - {that: by.gpml, max_drop_pct: 10, window: 35d}
+      - {that: by.gpml, max_drop_pct: 10, window: 35d, label: "ep: gpml layer ≤ 10% below its 35-day median"}
     inv_ids: [wp-bg-layer-counts]
 
   - id: wp-bg-layers-ep2
@@ -176,7 +176,7 @@ checks:
       - {that: by.gpml, gte: 8466000, label: "gpml layer ≥ 90% of 9,406,772"}
       - {that: by.authors, gte: 63000, label: "authors layer ≥ 90% of 70,256"}
       - {that: by.ontologies, gte: 1073000, label: "ontologies layer ≥ 90% of 1,193,161"}
-      - {that: by.gpml, max_drop_pct: 10, window: 35d}
+      - {that: by.gpml, max_drop_pct: 10, window: 35d, label: "ep2: gpml layer ≤ 10% below its 35-day median"}
     inv_ids: [wp-bg-layer-counts]
 
   - id: wp-bg-nameless-iri
@@ -191,5 +191,5 @@ checks:
       endpoint: "http://wikipathways-ep2:8890/sparql"
       file: q/wikipathways/nameless-iri.rq
     assert:
-      - {that: first.n, eq: 0}
+      - {that: first.n, eq: 0, label: "no triples on a nameless IRI"}
     inv_ids: [wp-bg-nameless-iri]

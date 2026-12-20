@@ -368,7 +368,8 @@ class CompareKind(_SourceKind):
     ``endpoint``. values: ``left right`` and each named source, ``equal``,
     ``relation`` (equal | left_newer | right_newer | incomparable), and for every value
     that reads as a date (ISO, yyyymmdd, 2026.11.07) ``<name>_date`` (ISO, for
-    ``max_age``) and ``<name>_age_days``. When both sides are lists: ``only_left`` and
+    ``max_age``), ``<name>_age_days`` and ``<name>_days_left`` (its negative, for a
+    date in the future such as an expiry). When both sides are lists: ``only_left`` and
     ``only_right`` (sorted, distinct), so a check can name what is missing on which side.
     A source with ``on_error: unknown`` (an upstream we do not own) makes the check
     unknown rather than failed when it cannot be read.
@@ -389,6 +390,8 @@ class CompareKind(_SourceKind):
             if d is not None:  # ISO form too, so max_age works on 2026.11.07-style versions
                 obs.values[f"{k}_date"] = d.isoformat(timespec="seconds")
                 obs.values[f"{k}_age_days"] = age_days(v, now)
+                if obs.values[f"{k}_age_days"] is not None:  # e.g. a domain's expiry
+                    obs.values[f"{k}_days_left"] = round(-obs.values[f"{k}_age_days"], 1)
         if errs:
             return _source_failure(obs, errs, soft)
         obs.values["equal"] = _same(vals["left"], vals["right"])

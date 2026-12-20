@@ -24,7 +24,7 @@ checks:
     request: {url: "https://molaop-analyser.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "molAOP Analyser"}
+      - {that: body, contains: "molAOP Analyser", label: "page shows 'molAOP Analyser'"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [ma-presence-tls]
   - id: ma-http-redirect
@@ -35,7 +35,7 @@ checks:
     request: {url: "http://molaop-analyser.vhp4safety.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, eq: "https://molaop-analyser.vhp4safety.nl/"}
+      - {that: headers.location, eq: "https://molaop-analyser.vhp4safety.nl/", label: "redirects to https://molaop-analyser.vhp4safety.nl/"}
     inv_ids: [ma-presence-tls]
   - id: ma-tls
     kind: tls
@@ -47,7 +47,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: molaop-analyser.vhp4safety.nl}
+      - {that: san, has: molaop-analyser.vhp4safety.nl, label: "certificate covers molaop-analyser.vhp4safety.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [ma-presence-tls]
@@ -59,10 +59,10 @@ checks:
     request: {url: "https://molaop-analyser.vhp4safety.nl/health", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.status, eq: healthy}
-      - {that: json.database, eq: true}
-      - {that: json.version, matches: '^\d+\.\d+\.\d+$'}
-      - {that: json.build, matches: '^[0-9a-f]{7,40}$'}
+      - {that: json.status, eq: healthy, label: "health status is 'healthy'"}
+      - {that: json.database, eq: true, label: "database reported working"}
+      - {that: json.version, matches: '^\d+\.\d+\.\d+$', label: "version is x.y.z"}
+      - {that: json.build, matches: '^[0-9a-f]{7,40}$', label: "build is a git commit hash"}
     inv_ids: [ma-health]
   - id: ma-aop-picker
     kind: http
@@ -76,9 +76,9 @@ checks:
       - {that: latency_ms, lt: 20000, warn: true}
       - {that: latency_ms, lt: 60000}
       - {that: json, len_gte: 45, label: "≥ 45 AOPs listed (the fallback has at most 5)"}
-      - {that: json.0.aop_id, matches: '^AOP:'}
-      - {that: json.0.mapped_ke_count, gt: 0}
-      - {that: json.0.mapped_ke_by_resource, exists: true}
+      - {that: json.0.aop_id, matches: '^AOP:', label: "first AOP id starts with 'AOP:'"}
+      - {that: json.0.mapped_ke_count, gt: 0, label: "first AOP has mapped Key Events"}
+      - {that: json.0.mapped_ke_by_resource, exists: true, label: "first AOP has mapping counts per resource"}
     inv_ids: [ma-aop-picker-not-fallback]
   - id: ma-known-aops
     kind: roundtrip
@@ -94,13 +94,13 @@ checks:
     assert:
       - {that: completed, eq: true}
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.json.0.aop_id, eq: "AOP:60"}
-      - {that: steps.0.json.0.ke_count, eq: 12}
-      - {that: steps.0.json.0.mapped_ke_count, gte: 10}
-      - {that: steps.0.json.0.mapped_ke_by_resource.WikiPathways, gte: 8}
+      - {that: steps.0.json.0.aop_id, eq: "AOP:60", label: "AOP 60 comes back as AOP:60"}
+      - {that: steps.0.json.0.ke_count, eq: 12, label: "AOP 60 has 12 Key Events"}
+      - {that: steps.0.json.0.mapped_ke_count, gte: 10, label: "AOP 60 has ≥ 10 mapped Key Events"}
+      - {that: steps.0.json.0.mapped_ke_by_resource.WikiPathways, gte: 8, label: "AOP 60 has ≥ 8 Key Events mapped to WikiPathways"}
       - {that: steps.1.status, eq: 200}
-      - {that: steps.1.json.0.aop_id, eq: "AOP:DEMO"}
-      - {that: steps.1.json.0.ke_count, eq: 12}
+      - {that: steps.1.json.0.aop_id, eq: "AOP:DEMO", label: "demo AOP comes back as AOP:DEMO"}
+      - {that: steps.1.json.0.ke_count, eq: 12, label: "demo AOP has 12 Key Events"}
     inv_ids: [ma-known-aop-canary]
   - id: ma-demos
     kind: http
@@ -110,6 +110,6 @@ checks:
     request: {url: "https://molaop-analyser.vhp4safety.nl/demos"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: GSE90122_TO90137.tsv}
-      - {that: body, contains: GSE90122_SR12813.tsv}
+      - {that: body, contains: GSE90122_TO90137.tsv, label: "demo page offers GSE90122_TO90137.tsv"}
+      - {that: body, contains: GSE90122_SR12813.tsv, label: "demo page offers GSE90122_SR12813.tsv"}
     inv_ids: [ma-demos]

@@ -18,7 +18,7 @@ checks:
     request: {url: "https://biodatafuse.bigcat-bioinformatics.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>BioDataFuse"}
+      - {that: body, contains: "<title>BioDataFuse", label: "page title starts with BioDataFuse"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [bdf-root]
 
@@ -35,9 +35,9 @@ checks:
     assert:
       - {that: completed, eq: true}
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.content_type, contains: javascript}
+      - {that: steps.0.content_type, contains: javascript, label: "/src/main.js served as JavaScript"}
       - {that: steps.1.status, eq: 200}
-      - {that: steps.1.content_type, contains: javascript}
+      - {that: steps.1.content_type, contains: javascript, label: "/@vite/client served as JavaScript"}
     inv_ids: [bdf-frontend-modules]
 
   - id: bdf-backend
@@ -48,7 +48,7 @@ checks:
     request: {url: "https://biodatafuse.bigcat-bioinformatics.org/api/datasources", parse_json: true}
     assert:
       - {that: status, eq: 401}
-      - {that: json.detail, eq: Not authenticated}
+      - {that: json.detail, eq: Not authenticated, label: "backend says 'Not authenticated'"}
     inv_ids: [bdf-backend-via-proxy]
 
   - id: bdf-openapi
@@ -78,7 +78,7 @@ checks:
     request: {check: replicas, services: ["biodatafuse_*"]}
     assert:
       - {that: not_converged_count, eq: 0}
-      - {that: checked, eq: 2}
+      - {that: checked, eq: 2, label: "2 services found (front end and backend)"}
     inv_ids: [bdf-container-health]
 
   - id: bdf-failover
@@ -90,8 +90,8 @@ checks:
     purpose: If a server fails, BioDataFuse can only move to the other one if its program is there too.
     request: {check: local_images, services: ["biodatafuse_*"]}
     assert:
-      - {that: by.biodatafuse_biodatafuse-backend, len_eq: 2}
-      - {that: by.biodatafuse_biodatafuse-vue, len_eq: 2}
+      - {that: by.biodatafuse_biodatafuse-backend, len_eq: 2, label: "backend image held on 2 nodes"}
+      - {that: by.biodatafuse_biodatafuse-vue, len_eq: 2, label: "front-end image held on 2 nodes"}
     inv_ids: [bdf-failover-risk]
 
   - id: bdf-db
@@ -103,8 +103,8 @@ checks:
     purpose: Catches the BioDataFuse database going missing or getting damaged.
     request: {mount: biodatafuse-data, glob: biodatafuse.db}
     assert:
-      - {that: count, eq: 1}
-      - {that: newest_size, gte: 65000}
+      - {that: count, eq: 1, label: "database file biodatafuse.db exists"}
+      - {that: newest_size, gte: 65000, label: "database at least 65,000 bytes"}
     inv_ids: [bdf-db]
 
   - id: bdf-backup

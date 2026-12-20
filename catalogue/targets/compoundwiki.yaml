@@ -37,8 +37,8 @@ checks:
       parse_json: true
     assert:
       - {that: status, eq: 200}
-      - {that: json.search.0.id, eq: Q2026}
-      - {that: json.search.0.display.label.value, eq: Caffeine}
+      - {that: json.search.0.id, eq: Q2026, label: "search for caffeine returns Q2026 first"}
+      - {that: json.search.0.display.label.value, eq: Caffeine, label: "top search hit is labelled Caffeine"}
     inv_ids: [compoundwiki-search]
 
   - id: compoundwiki-caffeine-canary
@@ -51,8 +51,8 @@ checks:
       file: q/rdf-portals-legacy/compoundwiki-caffeine.rq
     assert:
       - {that: status, eq: 200}
-      - {that: first.inchikey, eq: RYYVLZVUVIJVGH-UHFFFAOYSA-N}
-      - {that: first.cas, eq: 58-08-2}
+      - {that: first.inchikey, eq: RYYVLZVUVIJVGH-UHFFFAOYSA-N, label: "caffeine InChIKey is RYYVLZVUVIJVGH-UHFFFAOYSA-N"}
+      - {that: first.cas, eq: 58-08-2, label: "caffeine CAS number is 58-08-2"}
     inv_ids: [compoundwiki-canary-caffeine]
 
   - id: compoundwiki-size
@@ -65,7 +65,7 @@ checks:
       file: q/rdf-portals-legacy/compoundwiki-labels.rq
     assert:
       - {that: first.n, gte: 5480, label: "at least 5480 labelled items (5775 today)"}
-      - {that: first.n, max_drop_pct: 5, window: 7d}
+      - {that: first.n, max_drop_pct: 5, window: 7d, label: "English-labelled items ≤ 5% below 7-day median"}
     inv_ids: [compoundwiki-shape]
 
   - id: compoundwiki-freshness
@@ -77,5 +77,5 @@ checks:
       endpoint: "https://compoundcloud.wikibase.cloud/query/sparql"
       file: q/rdf-portals-legacy/compoundwiki-last-modified.rq
     assert:
-      - {that: first.last, max_age: {warn: 180d}}
+      - {that: first.last, max_age: {warn: 180d}, label: "last edit seen < 180 days ago"}
     inv_ids: [compoundwiki-freshness]
