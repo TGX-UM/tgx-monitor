@@ -628,6 +628,15 @@ class AlertEngine:
         sinces = [_ts((states.get(p) or {}).get("first_fail_at")) for p in members]
         since = min([s for s in sinces if s] or [_ts(inc["opened_at"])])
         blocked_ids = json.loads(inc["blocked"] or "[]")
+        # What each failing check last found, for the issue text (#56); by primary key.
+        found: dict[str, str] = {}
+        ids = {(states.get(p) or {}).get("last_result_id"): p for p in members}
+        ids.pop(None, None)
+        if ids and not private:
+            marks = ",".join("?" * len(ids))
+            for r in db.execute(f"SELECT id, summary FROM results WHERE id IN ({marks})",
+                                tuple(ids)).fetchall():
+                found[ids[r[0]]] = r[1] or ""
         routes = router.routes(event, inc["severity"], t, owners, private)
         if private and event in ("close", "retired") and self._has_issue(db, inc):
             # Went private after its public issue was opened: still close that issue
@@ -651,7 +660,7 @@ class AlertEngine:
                    "opened_at": _ts(inc["opened_at"]), "issue_number": inc["issue_number"],
                    "blocked_names": names, "private": private,
                    "recipients": rcpt, "private_url": self.private_url,
-                   "public_url": self.public_url}
+                   "public_url": self.public_url, "found": found}
             outbox.enqueue(db, channel=channel, event=event, now=now, recipients=rcpt,
                            incident_id=inc["id"], dry_run=self.dry_run,
                            payload=router.render(channel, event, ctx))

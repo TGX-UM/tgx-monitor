@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import datetime as dt
 from typing import Any
+from urllib.parse import quote
 
 from ..catalogue import Check, Owners, Target
+from ..redact import redact_text
 
 SEVERITY = {"high": "critical", "medium": "warning", "low": "info"}  # muted -> None
 RANK = {"info": 0, "warning": 1, "critical": 2}
@@ -145,15 +147,39 @@ def stamp(ts: dt.datetime) -> str:
     return ts.astimezone(dt.UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def check_lines(checks: list[tuple[str, Check]]) -> list[str]:
-    """One line per failing check, vantage points folded together."""
-    by: dict[str, tuple[Check, list[str]]] = {}
+def check_lines(checks: list[tuple[str, Check]], found: dict[str, str] | None = None,
+                base: str = "") -> list[str]:
+    """One line per failing check, vantage points folded together.
+
+    With ``found`` (probe id -> the summary of its last result) each line also says what
+    the check found, and with ``base`` (the private UI) it links the check's page with
+    every assertion, expected against found (#56: an issue said which check failed but
+    not why)."""
+    by: dict[str, tuple[Check, list[str], list[str]]] = {}
     for pid, c in checks:
         via = pid.split("@", 1)[1] if "@" in pid else c.via[0]
-        by.setdefault(c.id, (c, []))[1].append(via)
-    return [f"{c.describe or c.id} (via {', '.join(sorted(vias))})"
-            + (f" Purpose: {c.purpose}" if c.purpose else "")
-            for c, vias in by.values()]
+        entry = by.setdefault(c.id, (c, [], []))
+        entry[1].append(via)
+        entry[2].append(pid)
+    out = []
+    for c, vias, pids in by.values():
+        line = f"{c.describe or c.id} (via {', '.join(sorted(vias))})"
+        seen = next((found[p] for p in sorted(pids) if (found or {}).get(p)), "")
+        if seen:
+            line += f" Found: `{_code(seen)}`"
+        if base:
+            line += f" [check details]({base}/check/{quote(sorted(pids)[0], safe='')})"
+        if c.purpose:
+            line += f" Purpose: {c.purpose}"
+        out.append(line)
+    return out
+
+
+def _code(text: str, cap: int = 240) -> str:
+    """A result summary as one short line for a Markdown code span (no mentions are
+    made inside one)."""
+    t = " ".join(redact_text(text).replace("\u23ce", " ").replace("`", "'").split())
+    return t if len(t) <= cap else t[: cap - 1] + "\u2026"
 
 
 def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
@@ -163,8 +189,10 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
     t: Target = ctx["target"]
     sev, private = ctx["severity"], ctx["private"]
     since, now = ctx["since"], ctx["now"]
+    base = ctx["private_url"].rstrip("/")
     what = [] if private else check_lines(ctx["checks"])
-    link = f"{ctx['private_url'].rstrip('/')}/incidents/{ctx['key']}"
+    found = [] if private else check_lines(ctx["checks"], ctx.get("found"), base)
+    link = f"{base}/incidents/{quote(ctx['key'], safe='')}"
     summary = t.public_summary or t.name
     word = {"open": "failing", "close": "recovered", "reminder": "still failing",
             "escalate": "unacknowledged", "update": "more checks failing",
@@ -183,7 +211,7 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
 
     body = [f"**{t.name}** ({sev}) has been failing since {stamp(since)}.", "", summary]
     if what:
-        body += ["", "Failing checks:"] + [f"- {w}" for w in what]
+        body += ["", "Failing checks:"] + [f"- {w}" for w in found]
     if ctx.get("blocked_names") and not private:
         body += ["", "Also affected (their alerts are held back): "
                  + ", ".join(ctx["blocked_names"])]
@@ -225,7 +253,7 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
         "reminder": f"Still failing after {duration(ctx['opened_at'], now)}.",
         "escalate": f"Open and unacknowledged for {duration(ctx['opened_at'], now)}; "
                     "escalating.",
-        "update": "Now failing:\n" + "\n".join(f"- {w}" for w in what),
+        "update": "Now failing:\n" + "\n".join(f"- {w}" for w in found),
         "close": f"Recovered at {stamp(now)} after {duration(ctx['opened_at'], now)}.",
         "retired": f"No longer monitored as of {stamp(now)} (removed from the catalogue); "
                    "closing without a recovery.",

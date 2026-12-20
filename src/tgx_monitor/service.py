@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import datetime as dt
 import logging
 import os
 import signal
@@ -282,12 +283,22 @@ class Service:
         backup that had grown past it)."""
         now = utcnow()
         day = now.date().isoformat()
-        if now.hour < 1 or self.store.get_meta("nightly_done") == day:
+        last = self.store.get_meta("nightly_done")
+        if now.hour < 1 or last == day:
             return
         from .backup import backup
 
+        # Roll up from the day before the last completed night, so missed nights are
+        # caught up (17-20 Dec 2026 were lost to a prune that never committed).
+        since = None
+        if last:
+            try:
+                since = dt.datetime.fromisoformat(last).replace(tzinfo=dt.UTC) \
+                    - dt.timedelta(days=1)
+            except ValueError:
+                log.warning("nightly_done %r is not a date; rolling up two days", last)
         started = time.monotonic()
-        stats = await asyncio.to_thread(self.store.rollup_and_prune, now)
+        stats = await asyncio.to_thread(self.store.rollup_and_prune, now, since)
         log.info("rollup and prune: %s (%.1fs)", stats, time.monotonic() - started)
         started = time.monotonic()
         try:

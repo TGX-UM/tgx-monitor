@@ -1,0 +1,22 @@
+{% extends "private.html" %}
+{% from "_macros.html" import ts, result_glyph %}
+{% block main %}
+<p>Target <a href="/target/{{ inc.target_id }}">{{ inc.target_id }}</a> · {{ inc.severity }}{% if inc.private %} (private){% endif %}
+ · opened {{ ts(inc.opened_at) }} · {% if inc.closed_at %}closed {{ ts(inc.closed_at) }}{% else %}open{% endif %}
+{% if inc.issue_number %} · GitHub issue #{{ inc.issue_number }}{% endif %}
+{% if inc.acked_by %} · acknowledged by {{ inc.acked_by }}{% endif %}</p>
+
+<h2>{% if inc.closed_at %}Checks that were failing{% else %}Failing checks{% endif %}</h2>
+{% if checks %}
+<div class="tbl"><table>
+<thead><tr><th>Check</th><th>Last result</th><th>What it found</th><th>At</th></tr></thead>
+<tbody>
+{% for c in checks %}
+<tr><td><a href="/check/{{ c.pid }}">{{ c.pid }}</a><br><span class="muted">{{ c.describe }}</span></td>
+<td>{{ result_glyph(c.status) }} {{ c.status }}</td><td class="wrapcell">{{ c.summary }}</td><td>{{ ts(c.at) }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+<p class="muted">Open a check for every assertion with what was expected and what was found, and a command to repeat it by hand.</p>
+{% else %}<p class="muted">None.</p>{% endif %}
+{% if inc.blocked %}<h2>Held back by this incident</h2><p>{% for b in inc.blocked %}<a href="/target/{{ b }}">{{ b }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% endblock %}

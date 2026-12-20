@@ -16,7 +16,7 @@ import pytest
 
 from tgx_monitor import backup as B
 from tgx_monitor.cli import main
-from tgx_monitor.model import Call, Outcome, Result
+from tgx_monitor.model import Call, Outcome, Result, iso
 from tgx_monitor.store import Store
 
 NOW = dt.datetime(2026, 11, 11, 12, 0, tzinfo=dt.UTC)
@@ -150,6 +150,61 @@ def test_rollup_and_prune(store):
     # Re-running is idempotent for the rollups.
     store.rollup_and_prune(NOW)
     assert store.one("SELECT n FROM rollup_daily WHERE day='2026-11-11'")["n"] == 4
+
+
+def test_prune_runs_in_short_transactions_and_keeps_what_it_committed(store, monkeypatch):
+    # 2026-12-17..20: one prune transaction over a whole day of rows held the store lock
+    # past the health check on Gluster; core was killed before COMMIT, every restart tried
+    # again, and nothing was ever deleted. Each batch now commits on its own.
+    old = NOW - dt.timedelta(days=40)
+    with store.transaction() as db:
+        for i in range(7):
+            db.execute("INSERT INTO results(probe_id,check_id,target_id,via,status,started_at,"
+                       "summary) VALUES('p','c','t','public','ok',?,'x')",
+                       (iso(old + dt.timedelta(minutes=i)),))
+    txs = []
+    real = store.transaction
+    monkeypatch.setattr(store, "transaction", lambda: txs.append(1) or real())
+    deletes = []
+    real_delete = store._delete_batched
+
+    def killed_after_two(sql, params, batch, pause):  # a kill after two committed batches
+        if not deletes:
+            deletes.append(sql)
+            for _ in range(2):
+                with store.transaction() as db:
+                    db.execute(sql, (*params, batch))
+            raise KeyboardInterrupt
+        return real_delete(sql, params, batch, pause)
+
+    monkeypatch.setattr(store, "_delete_batched", killed_after_two)
+    with pytest.raises(KeyboardInterrupt):
+        store.rollup_and_prune(NOW, batch=2, pause=0)
+    assert store.one("SELECT COUNT(*) AS n FROM results")["n"] == 3  # 4 gone for good
+    monkeypatch.setattr(store, "_delete_batched", real_delete)
+    txs.clear()
+    assert store.rollup_and_prune(NOW, batch=2, pause=0)["results"] == 3
+    assert store.one("SELECT COUNT(*) AS n FROM results")["n"] == 0
+    # 3 rollup days + 2 results batches + one each for metrics, evidence, rollup_hourly
+    assert len(txs) == 3 + 2 + 3
+
+
+def test_rollup_counts_whole_days_and_catches_up_missed_nights(store):
+    # The window used to start at now-2d, mid-day, so INSERT OR REPLACE overwrote a
+    # finished day with only the part inside the window; and nights that never ran
+    # were not rolled up at all (2-day window).
+    for d in range(6, 0, -1):
+        for h in (0, 6, 23):  # 00:xx is before a nightly at 01:xx
+            store.save_result(result(at=dt.datetime(2026, 11, 11 - d, h, 30, tzinfo=dt.UTC)),
+                              "p", "public")
+    night = dt.datetime(2026, 11, 11, 1, 20, tzinfo=dt.UTC)
+    store.rollup_and_prune(night, pause=0)
+    days = {r["day"]: r["n"] for r in store.query("SELECT day, n FROM rollup_daily")}
+    assert days == {"2026-11-09": 3, "2026-11-10": 3}  # whole days, not 23:30 only
+    # Nights of 6, 7, 8 Nov were missed; the last one done was 5 Nov.
+    store.rollup_and_prune(night, since=dt.datetime(2026, 11, 4, tzinfo=dt.UTC), pause=0)
+    days = {r["day"]: r["n"] for r in store.query("SELECT day, n FROM rollup_daily")}
+    assert days == {f"2026-11-{d:02d}": 3 for d in range(5, 11)}
 
 
 def test_failed_commit_leaves_no_open_transaction(store):

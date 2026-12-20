@@ -347,3 +347,19 @@ def test_alert_after_does_not_fire_on_a_stale_result(world: World) -> None:
     assert state() == "PENDING" and not w.incidents()
     w.feed("info-thing-up", "failed")  # a fresh result decides
     assert state() == "FAILING"
+
+
+def test_issue_lines_say_what_was_found_and_link_the_check(tmp_path) -> None:
+    # #56: an issue named the failing check but not why; #55: its link was a 404.
+    from tgx_monitor.alerts import router
+
+    cat = make_catalogue(tmp_path)
+    probes = [(pid, c) for pid, _via, _t, c in cat.probes() if c.id == "app-a-home"]
+    found = {probes[0][0]: "status == 200: found 503\u23ce`x` mail me@example.org"}
+    (line,) = router.check_lines(probes, found, "https://mon.example")
+    assert "Found: `status == 200: found 503 'x' mail me@example.org`" in line
+    assert "[check details](https://mon.example/check/app-a-home%40" in line
+    assert "@" not in line.split("Found: `", 1)[0] + line.split("`", 2)[2]  # no mentions
+    assert router.check_lines(probes) == [line.split(" Found:")[0]]  # Slack: unchanged
+    long = router.check_lines(probes, {probes[0][0]: "y" * 500})[0]
+    assert len(long) < 320 and long.endswith("\u2026`")
