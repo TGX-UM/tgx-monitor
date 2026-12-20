@@ -176,7 +176,7 @@ checks:
   - id: aopwiki-bridgedb-xrefs
     kind: sparql
     every: 6h
-    describe: Gene cross-references written through BridgeDb (HGNC, Ensembl, UniProt, NCBI Gene) are all there in normal numbers.
+    describe: Gene cross-references written through BridgeDb (HGNC, Ensembl, UniProt, NCBI Gene) are all there in normal numbers. UniProt counts reviewed entries only since the tiered cross-references (AOPWikiRDF#170, release 2026.12.20; 14,066 before, 3,053 after).
     purpose: Gene links to other databases come from BridgeDb; this catches a weekly build where that mapping failed.
     request:
       endpoint: "https://aopwiki.rdf.bigcat-bioinformatics.org/sparql"
@@ -185,7 +185,7 @@ checks:
     assert:
       - {that: by.data_2298, gte: 2600, label: "HGNC ≥ 2,600"}
       - {that: by.data_1033, within_pct_of_path: {path: by.data_2298, pct: 10}, label: "Ensembl within 10% of HGNC"}
-      - {that: by.data_2291, gte: 13000, label: "UniProt ≥ 13,000"}
+      - {that: by.data_2291, gte: 2800, label: "UniProt ≥ 2,800"}
       - {that: by.data_1027, gte: 2600, label: "NCBI Gene ≥ 2,600"}
     inv_ids: [aopwiki-sparql-bridgedb-xrefs]
 
