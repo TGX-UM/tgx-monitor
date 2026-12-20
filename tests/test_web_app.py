@@ -271,3 +271,14 @@ def test_login_with_a_stale_form_says_so(tmp_path):
     c.get("/login")
     r = c.post("/login", data={"csrf": "stale", "username": "alice", "password": "x"})
     assert r.status_code == 400 and "had expired" in r.text
+
+
+def test_alert_links_to_an_incident_reach_its_target(tmp_path):
+    """Issues link to /incidents/<key>; that page did not exist and answered 404 (#55)."""
+    app, _, _ = make_app(tmp_path)
+    c = client(app)
+    login(c, "alice")
+    r = c.get("/incidents/svc-a-1", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/target/svc-a"
+    assert c.get("/incidents/svc-a-1").status_code == 200
+    assert c.get("/incidents/nope").status_code == 404

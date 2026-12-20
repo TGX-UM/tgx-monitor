@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime as dt
 from typing import Any
+from urllib.parse import quote
 
 from ..catalogue import Check, Owners, Target
 
@@ -145,15 +146,22 @@ def stamp(ts: dt.datetime) -> str:
     return ts.astimezone(dt.UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def check_lines(checks: list[tuple[str, Check]]) -> list[str]:
-    """One line per failing check, vantage points folded together."""
-    by: dict[str, tuple[Check, list[str]]] = {}
-    for pid, c in checks:
+def check_lines(checks: list[tuple[str, Check]], base: str | None = None) -> list[str]:
+    """One line per failing check, vantage points folded together. With ``base`` (the
+    private UI's URL) each line ends with a link to that check's page, which shows the
+    assertions, the last result and its evidence: the "why" behind the alert."""
+    by: dict[str, tuple[Check, list[str], str]] = {}
+    for pid, c in sorted(checks, key=lambda x: x[0]):
         via = pid.split("@", 1)[1] if "@" in pid else c.via[0]
-        by.setdefault(c.id, (c, []))[1].append(via)
-    return [f"{c.describe or c.id} (via {', '.join(sorted(vias))})"
-            + (f" Purpose: {c.purpose}" if c.purpose else "")
-            for c, vias in by.values()]
+        by.setdefault(c.id, (c, [], pid))[1].append(via)
+    out = []
+    for c, vias, pid in by.values():
+        line = f"{c.describe or c.id} (via {', '.join(sorted(vias))})"
+        line += f" Purpose: {c.purpose}" if c.purpose else ""
+        if base:
+            line += f" Why: {base.rstrip('/')}/check/{quote(pid, safe='')}"
+        out.append(line)
+    return out
 
 
 def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
@@ -164,6 +172,7 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
     sev, private = ctx["severity"], ctx["private"]
     since, now = ctx["since"], ctx["now"]
     what = [] if private else check_lines(ctx["checks"])
+    # The page /incidents/<key> forwards to the target, which lists every check of the incident.
     link = f"{ctx['private_url'].rstrip('/')}/incidents/{ctx['key']}"
     summary = t.public_summary or t.name
     word = {"open": "failing", "close": "recovered", "reminder": "still failing",
@@ -183,7 +192,8 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
 
     body = [f"**{t.name}** ({sev}) has been failing since {stamp(since)}.", "", summary]
     if what:
-        body += ["", "Failing checks:"] + [f"- {w}" for w in what]
+        body += ["", "Failing checks:"] + [
+            f"- {w}" for w in check_lines(ctx["checks"], ctx["private_url"])]
     if ctx.get("blocked_names") and not private:
         body += ["", "Also affected (their alerts are held back): "
                  + ", ".join(ctx["blocked_names"])]

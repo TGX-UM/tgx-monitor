@@ -514,6 +514,16 @@ async def evidence_download(request: Request) -> Response:
         "x-content-type-options": "nosniff"})
 
 
+async def incident_page(request: Request) -> Response:
+    """Alert messages link to /incidents/<key>; the target page shows its failing checks."""
+    store: Store = request.app.state.store
+    row = await run_in_threadpool(store.one, "SELECT target_id FROM incidents WHERE key=?",
+                                  (request.path_params["key"],))
+    if row is None or row["target_id"] not in request.app.state.catalogue.targets:
+        return _not_found(request, "incident")
+    return RedirectResponse(f"/target/{quote(row['target_id'], safe='')}", status_code=303)
+
+
 async def incidents_page(request: Request) -> Response:
     return _page(request, "incidents.html", title="Incidents", **await _data(request, _incidents))
 
@@ -700,6 +710,7 @@ def create_private_app(store: Store, catalogue: Catalogue, *,
         Route("/check/{pid}", check_page),
         Route("/check/{pid}/evidence/{rid:int}", evidence_download),
         Route("/incidents", incidents_page),
+        Route("/incidents/{key}", incident_page),
         Route("/outbox", outbox_page),
         Route("/silences", silences_page),
         Route("/silences/new", silence_create, methods=["POST"]),

@@ -100,3 +100,25 @@ def test_security_canary_inside_a_public_target_stays_private():
     assert not router.is_private(t, [web])
     b = t.model_copy(update={"class_": "backup"})
     assert router.is_private(b, [web])
+
+
+def test_github_issue_links_every_failing_check_to_its_page() -> None:
+    """Each failing check links to its own page, where the assertions and evidence say why (#56)."""
+    import datetime as dt
+
+    from tgx_monitor.alerts.router import render
+    from tgx_monitor.catalogue import Check, Target
+
+    c = Check(id="wp-rdf", kind="http", every="1h", describe="RDF files present")
+    t = Target.model_validate({"id": "data-wp", "name": "WP data", "group": "g", "class": "data",
+                               "criticality": "high", "owners": ["a"], "checks": [c]})
+    now = dt.datetime(2026, 12, 20, tzinfo=dt.UTC)
+    out = render("github", "open", {
+        "key": "data-wp-1", "target": t, "checks": [("wp-rdf@public", c)], "severity": "critical",
+        "since": now, "now": now, "opened_at": now, "issue_number": None,
+        "blocked_names": [], "private": False, "recipients": ["a"],
+        "private_url": "https://mon.example.org/", "public_url": None})
+    # %40, not @: GitHub would read "@public" as a mention.
+    assert ("- RDF files present (via public) Why: https://mon.example.org/check/wp-rdf%40public"
+            in out["body"])
+    assert "Details (TGX login): https://mon.example.org/incidents/data-wp-1" in out["body"]
