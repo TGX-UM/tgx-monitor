@@ -29,7 +29,7 @@ checks:
       - {that: run.exit_code, eq: 0}
       - {that: marker_found, eq: true, label: "log has '[BACKUP OK] … integrity ok'"}
       - {that: marker, gte: 425, label: "≥ 425 mappings in the copy"}
-      - {that: marker, max_drop_pct: 2, window: 14d}
+      - {that: marker, max_drop_pct: 2, window: 14d, label: "mappings at most 2% below the 14-day median"}
     inv_ids: [mbb-task-state, mbb-job-log, bmb-shape]
 
   - id: bk-molaop-builder-files
@@ -57,8 +57,8 @@ checks:
     purpose: A backup is only useful if it opens; this checks it is not damaged and has the mappings.
     request: {mount: backups-molaop-builder, glob: "ke_wp_mapping_*.db", tables: [mappings]}
     assert:
-      - {that: integrity, eq: ok}
-      - {that: tables.mappings, gte: 425}
+      - {that: integrity, eq: ok, label: "SQLite integrity check says ok"}
+      - {that: tables.mappings, gte: 425, label: "≥ 425 rows in the mappings table"}
     inv_ids: [mbb-newest-file]
 
   - id: bk-molaop-builder-no-wal

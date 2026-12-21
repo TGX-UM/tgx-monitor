@@ -23,7 +23,7 @@ checks:
     assert:
       - {that: state, eq: active}
       - {that: completed_conclusion, eq: success}
-      - {that: last_run_at, max_age: {crit: 1d}}
+      - {that: last_run_at, max_age: {crit: 1d}, label: "last run < 1 day ago"}
     inv_ids: [loader-check-endpoint, wg-check-endpoint]
 
   - id: loader-build-imports

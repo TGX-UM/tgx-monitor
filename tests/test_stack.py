@@ -25,9 +25,16 @@ def _labels(svc: str) -> dict[str, str]:
 def test_no_host_ports_no_node_pins_no_root():
     for name, svc in SERVICES.items():
         assert "ports" not in svc, name
-        assert not svc.get("deploy", {}).get("placement"), name
+        # No node pins; the only allowed placement keeps a data service on a brick node.
+        placement = svc.get("deploy", {}).get("placement") or {}
+        assert set(placement) <= {"constraints"}, name
+        assert all(c == "node.labels.gluster.brick == true"
+                   for c in placement.get("constraints", [])), name
         assert str(svc.get("user", "10001")).split(":")[0] not in ("0", "root"), name
         assert svc.get("cap_drop") == ["ALL"], name
+    # core holds the SQLite file, so it must never land on tgx4 (no Gluster brick)
+    assert SERVICES["core"]["deploy"]["placement"]["constraints"] == [
+        "node.labels.gluster.brick == true"]
 
 
 def test_secrets_are_external_files_and_env_holds_no_credentials():

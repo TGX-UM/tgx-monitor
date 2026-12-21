@@ -43,7 +43,7 @@ checks:
     request: {url: "https://aopwiki.api.bigcat-bioinformatics.org/api-git/marvinm2/AOPWikiQueries/get-all-aops"}
     assert:
       - {that: redirect_count, gte: 1, warn: true, label: "redirected"}
-      - {that: final_url, contains: "aopwiki.rdf.bigcat-bioinformatics.org/api/", warn: true}
+      - {that: final_url, contains: "aopwiki.rdf.bigcat-bioinformatics.org/api/", warn: true, label: "lands on aopwiki.rdf.bigcat-bioinformatics.org/api/"}
       - {that: status, eq: 200, warn: true}
     inv_ids: [grlc-host-legacy-path]
 

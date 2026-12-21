@@ -20,9 +20,9 @@ checks:
     request: {url: "https://zenodo.org/api/records/20184643/versions/latest", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: '"KE-WikiPathways.zip"'}
-      - {that: body, contains: '"KE-GO.zip"'}
-      - {that: body, contains: '"KE-Reactome.zip"'}
-      - {that: body, contains: '"README.md"'}
-      - {that: json.metadata.publication_date, max_age: {warn: 60d}}
+      - {that: body, contains: '"KE-WikiPathways.zip"', label: "newest version has KE-WikiPathways.zip"}
+      - {that: body, contains: '"KE-GO.zip"', label: "newest version has KE-GO.zip"}
+      - {that: body, contains: '"KE-Reactome.zip"', label: "newest version has KE-Reactome.zip"}
+      - {that: body, contains: '"README.md"', label: "newest version has README.md"}
+      - {that: json.metadata.publication_date, max_age: {warn: 60d}, label: "newest version published within 60 days"}
     inv_ids: [zen-latest-version-age]

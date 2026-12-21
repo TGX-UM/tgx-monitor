@@ -35,7 +35,7 @@ checks:
     purpose: Shows a recent copy of the monitor's history is stored off the cluster.
     request: {mount: hidrive, glob: "tgx-monitor/monitor-*.db", small_bytes: 100000, verify_gzip: false}
     assert:
-      - {that: count, gte: 1}
+      - {that: count, gte: 1, label: "at least 1 copy on the off-cluster drive"}
       - {that: count, lte: 16, warn: true, label: "pruning keeps it at about 14"}
       - {that: newest_age_h, lt: 26}
       - {that: small_count, eq: 0}
@@ -48,6 +48,6 @@ checks:
     purpose: A copy is only useful if it opens; this checks it is not damaged.
     request: {mount: hidrive, file: "tgx-monitor/monitor-*.verified.json", format: json}
     assert:
-      - {that: exists, eq: true}
-      - {that: ok, eq: true}
-      - {that: age_h, lt: 26}
+      - {that: exists, eq: true, label: "verification marker exists"}
+      - {that: ok, eq: true, label: "newest copy passed integrity_check and manifest"}
+      - {that: age_h, lt: 26, label: "verification under 26 h old"}

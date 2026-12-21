@@ -25,9 +25,9 @@ checks:
         - {url: "https://webservice.wikipathways.org/"}
     assert:
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.body, contains: "url=https://wikipathways.org/classic.html"}
+      - {that: steps.0.body, contains: "url=https://wikipathways.org/classic.html", label: "classic name points to wikipathways.org/classic.html"}
       - {that: steps.1.status, eq: 200}
-      - {that: steps.1.body, contains: "url=https://wikipathways.org/json/index.html"}
+      - {that: steps.1.body, contains: "url=https://wikipathways.org/json/index.html", label: "webservice name points to wikipathways.org/json/index.html"}
     inv_ids: [legacy-classic]
 
   - id: wp-legacy-new-content
@@ -38,8 +38,8 @@ checks:
     request: {url: "https://new.wikipathways.org/", verify: false}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.server, eq: GitHub.com}
-      - {that: body, contains: "Redirecting"}
+      - {that: headers.server, eq: GitHub.com, label: "served by GitHub.com"}
+      - {that: body, contains: "Redirecting", label: "page says 'Redirecting'"}
     inv_ids: [legacy-new-tls]
 
   - id: wp-legacy-new-dns
@@ -49,7 +49,7 @@ checks:
     purpose: If this old address moves elsewhere, someone else may have taken it over.
     request: {name: new.wikipathways.org, type: CNAME, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: answers, has: wikipathways.github.io}
+      - {that: answers, has: wikipathways.github.io, label: "points at wikipathways.github.io"}
     inv_ids: [legacy-new-tls]
 
   - id: wp-legacy-staging

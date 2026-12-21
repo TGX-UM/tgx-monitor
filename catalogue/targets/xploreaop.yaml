@@ -17,7 +17,7 @@ checks:
     request: {url: "https://xploreaop.cloud.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>xploreaop; A Shiny AOP Explorer"}
+      - {that: body, contains: "<title>xploreaop; A Shiny AOP Explorer", label: "title 'xploreaop; A Shiny AOP Explorer'"}
     inv_ids: [xploreaop-root]
 
   - id: xploreaop-session
@@ -27,10 +27,10 @@ checks:
     purpose: The app only works if this live connection opens; without it the page loads but does nothing.
     request: {url: "https://xploreaop.cloud.vhp4safety.nl/"}
     assert:
-      - {that: page_has_shiny, eq: true}
-      - {that: websocket, eq: true}
-      - {that: ws_open, eq: true}
-      - {that: ws_ms, lt: 10000, warn: true}
+      - {that: page_has_shiny, eq: true, label: "page loads Shiny"}
+      - {that: websocket, eq: true, label: "websocket connection accepted"}
+      - {that: ws_open, eq: true, label: "Shiny session opened over the websocket"}
+      - {that: ws_ms, lt: 10000, warn: true, label: "websocket opens in < 10 s"}
     inv_ids: [xploreaop-sockjs]
 
   - id: xploreaop-browser
@@ -41,9 +41,9 @@ checks:
     purpose: Opens the app in a real browser, the way a user does, to catch problems a simple page load misses.
     request: {url: "https://raw.githubusercontent.com/TGX-UM/tgx-monitor/history/browser/latest.json", page: xploreaop}
     assert:
-      - {that: page_found, eq: true}
-      - {that: age_h, lt: 26}
-      - {that: page.ok, eq: true}
+      - {that: page_found, eq: true, label: "xploreaop in the latest browser report"}
+      - {that: age_h, lt: 26, label: "browser report < 26 h old"}
+      - {that: page.ok, eq: true, label: "browser run passed (network drawn, no errors)"}
     inv_ids: [xploreaop-network-render]
 
   - id: xploreaop-pin
@@ -55,5 +55,5 @@ checks:
     purpose: xploreAOP can only run on one server; if its program disappears there, it cannot start at all.
     request: {check: local_images, services: [xploreaop]}
     assert:
-      - {that: by.xploreaop, has: tgx1}
+      - {that: by.xploreaop, has: tgx1, label: "image still present on tgx1"}
     inv_ids: [xploreaop-pin-risk]

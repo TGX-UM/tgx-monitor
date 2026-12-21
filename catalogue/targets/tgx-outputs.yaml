@@ -20,7 +20,7 @@ checks:
     request: {url: "https://tgx-um.github.io/tgx-outputs/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: Projects tracked}
+      - {that: body, contains: Projects tracked, label: "front page shows 'Projects tracked'"}
     inv_ids: [tgxo-presence]
 
   - id: tgx-outputs-refreshed
@@ -33,7 +33,7 @@ checks:
       right: {http_regex: {url: "https://tgx-um.github.io/tgx-outputs/data/releases_by_year.csv", re: ',(\d{4}-\d{2}-\d{2})\s*$'}}
     assert:
       - {that: relation, eq: equal, label: "banner date == collected_on in the data"}
-      - {that: left_date, max_age: {crit: 9d}}
+      - {that: left_date, max_age: {crit: 9d}, label: "site refreshed less than 9 days ago"}
     inv_ids: [tgxo-freshness, tgxo-data-csv-shape]
 
   - id: tgx-outputs-sources
@@ -44,7 +44,7 @@ checks:
     request: {url: "https://tgx-um.github.io/tgx-outputs/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, matches: '\d+ of \d+ sources refreshed'}
+      - {that: body, matches: '\d+ of \d+ sources refreshed', label: "page reports 'x of y sources refreshed'"}
       - {that: body, not_matches: '[1-9]\d* sources? incomplete', warn: true, label: "no incomplete sources"}
     inv_ids: [tgxo-source-completeness]
 
@@ -62,11 +62,11 @@ checks:
     assert:
       - {that: completed, eq: true}
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.body, matches: '^metric,entity,period,value,partial,collected_on\r?$'}
+      - {that: steps.0.body, matches: '^metric,entity,period,value,partial,collected_on\r?$', label: "paper_citations.csv has its documented header"}
       - {that: steps.1.status, eq: 200}
-      - {that: steps.1.body, matches: '^metric,entity,period,value,partial,collected_on\r?$'}
+      - {that: steps.1.body, matches: '^metric,entity,period,value,partial,collected_on\r?$', label: "docker_pulls_total.csv has its documented header"}
       - {that: last.status, eq: 200}
-      - {that: last.first_line, matches: '^metric,entity,period,value,partial,collected_on\s*$'}
+      - {that: last.first_line, matches: '^metric,entity,period,value,partial,collected_on\s*$', label: "releases_by_year.csv has its documented header"}
       - {that: last.lines, gte: 89, label: "≥ 88 rows in releases_by_year"}
     inv_ids: [tgxo-data-csv-shape]
 

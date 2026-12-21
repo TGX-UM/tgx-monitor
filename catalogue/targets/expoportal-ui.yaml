@@ -24,7 +24,7 @@ checks:
     request: {url: "https://expoportal.biohackeu.bigcat-bioinformatics.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "Welcome to ExpoPortal"}
+      - {that: body, contains: "Welcome to ExpoPortal", label: "page shows 'Welcome to ExpoPortal'"}
       - {that: latency_ms, lt: 15000}
       - {that: latency_ms, lt: 8000, warn: true}
     inv_ids: [expoportal-ui-presence]
@@ -37,7 +37,7 @@ checks:
     request: {url: "http://expoportal.biohackeu.bigcat-bioinformatics.org/", follow: false}
     assert:
       - {that: status, eq: 301}
-      - {that: headers.location, eq: "https://expoportal.biohackeu.bigcat-bioinformatics.org/"}
+      - {that: headers.location, eq: "https://expoportal.biohackeu.bigcat-bioinformatics.org/", label: "redirects to the https ExpoPortal home page"}
     inv_ids: [expoportal-ui-presence]
 
   - id: expoportal-ui-tls
@@ -63,7 +63,7 @@ checks:
     request: {url: "https://expoportal.biohackeu.bigcat-bioinformatics.org/ontologies/AOPO"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, matches: 'AOPO \|\s+Summary \| ExpoPortal'}
+      - {that: body, matches: 'AOPO \|\s+Summary \| ExpoPortal', label: "title 'AOPO | Summary | ExpoPortal'"}
       - {that: latency_ms, lt: 15000, warn: true}
     inv_ids: [expoportal-ontology-page]
 
@@ -75,7 +75,7 @@ checks:
     request: {url: "https://ontoportal.biohackeu.bigcat-bioinformatics.org/ontologies", follow: false}
     assert:
       - {that: status, eq: 301}
-      - {that: headers.location, eq: "https://expoportal.biohackeu.bigcat-bioinformatics.org/ontologies"}
+      - {that: headers.location, eq: "https://expoportal.biohackeu.bigcat-bioinformatics.org/ontologies", label: "redirects to /ontologies on the ExpoPortal name"}
     inv_ids: [expoportal-old-host-redirect]
 
   - id: expoportal-branding
@@ -86,7 +86,7 @@ checks:
     purpose: An automatic update can silently replace ExpoPortal's look with the generic portal's.
     request: {url: "https://expoportal.biohackeu.bigcat-bioinformatics.org/"}
     assert:
-      - {that: body, contains: "ExpoPortal"}
+      - {that: body, contains: "ExpoPortal", label: "page carries the ExpoPortal branding"}
       - {that: body, not_matches: '(?i)\b(lirmm|inrae|stanford)\b', label: "no upstream institution branding"}
       - {that: body, not_matches: '<title>[^<]*AgroPortal', label: "page title is not AgroPortal"}
     inv_ids: [expoportal-branding-drift]
@@ -123,6 +123,6 @@ checks:
       params: {text: "adverse outcome pathway key event"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, matches: 'Annotator \| ExpoPortal'}
+      - {that: body, matches: 'Annotator \| ExpoPortal', label: "title 'Annotator | ExpoPortal'"}
       - {that: latency_ms, lt: 15000}
     inv_ids: [expoportal-annotator-page]

@@ -200,7 +200,7 @@ checks:
     purpose: Records the fact that every cloud.vhp4safety.nl service needs its own record; a change would alter where new names go.
     request: {name: cloud.vhp4safety.nl, resolvers: [1.1.1.1], wildcard_probe: cloud.vhp4safety.nl}
     assert:
-      - {that: wildcard, eq: false}
+      - {that: wildcard, eq: false, label: "no wildcard under cloud.vhp4safety.nl"}
     inv_ids: [dns-wildcards]
 
   - id: dns-wildcard-bigcat-bioinformatics-org
@@ -220,7 +220,7 @@ checks:
     purpose: Records that names under rdf. each need their own record; a change would alter where new names go.
     request: {name: rdf.bigcat-bioinformatics.org, resolvers: [1.1.1.1], wildcard_probe: rdf.bigcat-bioinformatics.org}
     assert:
-      - {that: wildcard, eq: false}
+      - {that: wildcard, eq: false, label: "no wildcard under rdf.bigcat-bioinformatics.org"}
     inv_ids: [dns-wildcards]
 
   - id: dns-wildcard-r-odaf-nl
@@ -260,7 +260,7 @@ checks:
     purpose: Records that nsdra.org names each need their own record; a change would alter where new names go.
     request: {name: nsdra.org, resolvers: [1.1.1.1], wildcard_probe: nsdra.org}
     assert:
-      - {that: wildcard, eq: false}
+      - {that: wildcard, eq: false, label: "no wildcard under nsdra.org"}
     inv_ids: [dns-wildcards]
 
   - id: dns-wildcard-psnpbind-org
@@ -270,7 +270,7 @@ checks:
     purpose: Records that psnpbind.org names each need their own record; a change would alter where new names go.
     request: {name: psnpbind.org, resolvers: [1.1.1.1], wildcard_probe: psnpbind.org}
     assert:
-      - {that: wildcard, eq: false}
+      - {that: wildcard, eq: false, label: "no wildcard under psnpbind.org"}
     inv_ids: [dns-wildcards]
 
   - id: dns-wildcard-bigcat-to-tgx1
@@ -280,7 +280,7 @@ checks:
     purpose: Several sites rely on this catch-all record; if it moves away from our servers, they all go down.
     request: {name: bigcat-bioinformatics.org, resolvers: [1.1.1.1], wildcard_probe: bigcat-bioinformatics.org}
     assert:
-      - {that: wildcard_answers, has: 81.169.246.233}
+      - {that: wildcard_answers, has: 81.169.246.233, label: "wildcard answers with tgx1 (81.169.246.233)"}
     inv_ids: [dns-wildcards]
 
   - id: dns-ns-vhp4safety-nl
@@ -290,7 +290,7 @@ checks:
     purpose: If this domain's name servers change unexpectedly, every vhp4safety.nl site could disappear or be taken over.
     request: {name: vhp4safety.nl, type: NS, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: answers, eq: [ns3.stratoserver.net, ns4.stratoserver.net]}
+      - {that: answers, eq: [ns3.stratoserver.net, ns4.stratoserver.net], label: "delegated to ns3/ns4.stratoserver.net"}
     inv_ids: [dns-ns-delegation]
 
   - id: dns-ns-bridgedb-org
@@ -300,7 +300,7 @@ checks:
     purpose: If this domain's name servers change unexpectedly, every bridgedb.org site could disappear or be taken over.
     request: {name: bridgedb.org, type: NS, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: answers, eq: [ns3.stratoserver.net, ns4.stratoserver.net]}
+      - {that: answers, eq: [ns3.stratoserver.net, ns4.stratoserver.net], label: "delegated to ns3/ns4.stratoserver.net"}
     inv_ids: [dns-ns-delegation]
 
   - id: dns-ns-r-odaf-nl
@@ -310,7 +310,7 @@ checks:
     purpose: If this domain's name servers change unexpectedly, the R-ODAF sites could disappear or be taken over.
     request: {name: r-odaf.nl, type: NS, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: answers, eq: [ns3.stratoserver.net, ns4.stratoserver.net]}
+      - {that: answers, eq: [ns3.stratoserver.net, ns4.stratoserver.net], label: "delegated to ns3/ns4.stratoserver.net"}
     inv_ids: [dns-ns-delegation]
 
   - id: dns-ns-wikipathways-org
@@ -320,7 +320,7 @@ checks:
     purpose: If this domain's name servers change unexpectedly, every wikipathways.org site could disappear or be taken over.
     request: {name: wikipathways.org, type: NS, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: answers, eq: [jose.ns.cloudflare.com, melody.ns.cloudflare.com]}
+      - {that: answers, eq: [jose.ns.cloudflare.com, melody.ns.cloudflare.com], label: "delegated to jose/melody.ns.cloudflare.com"}
     inv_ids: [dns-ns-delegation]
 
   - id: dns-ns-nsdra-org
@@ -330,7 +330,7 @@ checks:
     purpose: If this domain's name servers change unexpectedly, the NSDRA site could disappear or be taken over.
     request: {name: nsdra.org, type: NS, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: answers, eq: [dns1.registrar-servers.com, dns2.registrar-servers.com]}
+      - {that: answers, eq: [dns1.registrar-servers.com, dns2.registrar-servers.com], label: "delegated to dns1/dns2.registrar-servers.com"}
     inv_ids: [dns-ns-delegation]
 
   - id: dns-ns-psnpbind-org
@@ -340,7 +340,7 @@ checks:
     purpose: If this domain's name servers change unexpectedly, the PSnpBind site could disappear or be taken over.
     request: {name: psnpbind.org, type: NS, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: answers, eq: [dns1.registrar-servers.com, dns2.registrar-servers.com]}
+      - {that: answers, eq: [dns1.registrar-servers.com, dns2.registrar-servers.com], label: "delegated to dns1/dns2.registrar-servers.com"}
     inv_ids: [dns-ns-delegation]
 
   - id: dns-dnssec-vhp4safety-nl
@@ -350,8 +350,8 @@ checks:
     purpose: If this domain's security signatures expire, every vhp4safety.nl site becomes unreachable at once.
     request: {name: vhp4safety.nl, resolvers: [1.1.1.1]}
     assert:
-      - {that: ad, eq: true}
-      - {that: nxdomain, eq: false}
+      - {that: ad, eq: true, label: "DNSSEC validates (AD flag set)"}
+      - {that: nxdomain, eq: false, label: "name resolves (no NXDOMAIN)"}
     inv_ids: [dns-dnssec]
 
   - id: dns-dnssec-r-odaf-nl
@@ -361,6 +361,6 @@ checks:
     purpose: If this domain's security signatures expire, every r-odaf.nl site becomes unreachable at once.
     request: {name: r-odaf.nl, resolvers: [1.1.1.1]}
     assert:
-      - {that: ad, eq: true}
-      - {that: nxdomain, eq: false}
+      - {that: ad, eq: true, label: "DNSSEC validates (AD flag set)"}
+      - {that: nxdomain, eq: false, label: "name resolves (no NXDOMAIN)"}
     inv_ids: [dns-dnssec]

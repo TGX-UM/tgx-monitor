@@ -23,8 +23,8 @@ checks:
       left: {http_regex: {url: "https://rdap.publicinterestregistry.org/rdap/domain/bigcat-bioinformatics.org", re: '"eventAction":\s*"expiration",\s*"eventDate":\s*"([^"]+)"'}, on_error: unknown}
       right: {const: "registration"}
     assert:
-      - {that: left_age_days, lt: -60, warn: true, label: "more than 60 days to expiry"}
-      - {that: left_age_days, lt: -30, label: "more than 30 days to expiry"}
+      - {that: left_days_left, gt: 60, warn: true, label: "days left on the registration > 60"}
+      - {that: left_days_left, gt: 30, label: "days left on the registration > 30"}
     inv_ids: [bigcat-domain-expiry]
 
   - id: bigcat-apex-dns
@@ -45,6 +45,6 @@ checks:
     purpose: If the domain's name servers stop answering, every site under it becomes unreachable.
     request: {name: bigcat-bioinformatics.org, type: NS, resolvers: [1.1.1.1, 9.9.9.9]}
     assert:
-      - {that: nxdomain, eq: false}
-      - {that: answers, len_gte: 2}
+      - {that: nxdomain, eq: false, label: "the domain exists (no NXDOMAIN)"}
+      - {that: answers, len_gte: 2, label: "≥ 2 name servers"}
     inv_ids: [bigcat-explicit-records]

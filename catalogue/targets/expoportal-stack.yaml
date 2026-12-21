@@ -24,7 +24,7 @@ checks:
     purpose: ExpoPortal needs all its parts running; one missing part can break pages in confusing ways.
     request: {check: replicas, services: ["ontoportal_*"]}
     assert:
-      - {that: checked, gte: 12}
+      - {that: checked, gte: 12, label: "≥ 12 stack services found"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [ontoportal-replicas]
 

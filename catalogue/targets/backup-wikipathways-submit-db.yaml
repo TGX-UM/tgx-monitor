@@ -32,6 +32,6 @@ checks:
     purpose: The Curation Portal's database must be running for curators to work.
     request: {check: replicas, services: [wikipathways-submit-db]}
     assert:
-      - {that: by.wikipathways-submit-db.running, eq: 1}
+      - {that: by.wikipathways-submit-db.running, eq: 1, label: "the database runs its 1 replica"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [cp-db-task]

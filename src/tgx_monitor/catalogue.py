@@ -96,6 +96,11 @@ class Check(BaseModel):
         return A.parse_duration(self.every)
 
     def model_post_init(self, _ctx: Any) -> None:
+        # Unlabelled assertions get a plain-language label where one is known, so issue
+        # titles and summaries read as words, not field names.
+        for a in self.assert_:
+            if isinstance(a, dict) and (label := A.default_label(self.kind, a)):
+                a["label"] = label
         # Sparse checks (hourly or rarer) retry once after 10 minutes before they count,
         # so a single blip does not wait a whole cadence to clear (plan: alert policy).
         if self.retry is None:

@@ -27,12 +27,12 @@ checks:
     request: {check: nodes}
     assert:
       - {that: leader_count, eq: 1, label: "exactly one leader (a 503 'no leader' fails the check)"}
-      - {that: node_count, eq: 4}
-      - {that: manager_count, eq: 3}
-      - {that: worker_count, eq: 1}
+      - {that: node_count, eq: 4, label: "4 nodes in the swarm"}
+      - {that: manager_count, eq: 3, label: "3 managers"}
+      - {that: worker_count, eq: 1, label: "1 worker"}
       - {that: not_ready, len_eq: 0, label: "every node ready (not down)"}
       - {that: not_active, len_eq: 0, warn: true, label: "no node drained or paused (tgx4 stays drained until the database constraints are in)"}
-      - {that: unreachable_managers, len_eq: 0}
+      - {that: unreachable_managers, len_eq: 0, label: "every manager reachable"}
     inv_ids: [ctl-leader, ctl-info]
 
   - id: swarm-peer-ports
@@ -56,8 +56,8 @@ checks:
     purpose: The monitor's helpers on each server must report in, or server problems go unseen.
     request: {signal: agent}
     assert:
-      - {that: reachable, eq: true}
-      - {that: snapshot_age_s, lt: 180}
+      - {that: reachable, eq: true, label: "agent answers"}
+      - {that: snapshot_age_s, lt: 180, label: "agent data under 3 minutes old"}
       - {that: heartbeats.core, lt: 300, label: "core heartbeat younger than 5 minutes"}
-      - {that: error_count, eq: 0, warn: true}
+      - {that: error_count, eq: 0, warn: true, label: "agent reports no read errors"}
     inv_ids: [ctl-node-agent-heartbeat, ctl-external-deadman]

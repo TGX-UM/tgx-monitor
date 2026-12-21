@@ -194,3 +194,16 @@ async def test_the_hooks_loop_outlives_a_failing_pass(tmp_path):
     await asyncio.sleep(0.1)
     task.cancel()
     assert len(calls) >= 3
+
+
+async def test_nightly_rolls_up_from_the_last_completed_night(tmp_path, monkeypatch):
+    # 2026-12-17..20 were missed; the next night must roll those days up too.
+    monkeypatch.setattr(S, "utcnow", lambda: AT)
+    s = core(tmp_path, None)
+    s.store.set_meta("nightly_done", "2026-11-18")
+    seen = []
+    monkeypatch.setattr(s.store, "rollup_and_prune",
+                        lambda now, since=None: seen.append((now, since)) or {})
+    await s._nightly()
+    assert seen == [(AT, dt.datetime(2026, 11, 17, tzinfo=dt.UTC))]
+    assert s.store.get_meta("nightly_done") == "2026-11-23"

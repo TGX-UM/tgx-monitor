@@ -36,10 +36,10 @@ checks:
       pivot: {key: k, value: n}
     assert:
       - {that: status, eq: 200}
-      - {that: by.enm, eq: 162025}
-      - {that: by.bao, eq: 104026}
-      - {that: by.npo, eq: 38719}
-      - {that: by.rdfied, eq: 13169}
+      - {that: by.enm, eq: 162025, label: "enm graph holds 162025 triples"}
+      - {that: by.bao, eq: 104026, label: "bao graph holds 104026 triples"}
+      - {that: by.npo, eq: 38719, label: "npo graph holds 38719 triples"}
+      - {that: by.rdfied, eq: 13169, label: "rdfied graph holds 13169 triples"}
     inv_ids: [rdfied-internal-sparql]
 
   - id: rdfied-replicas
@@ -51,6 +51,6 @@ checks:
     purpose: Shows the RDFied database is running.
     request: {check: replicas, services: ["rdfied_*"]}
     assert:
-      - {that: checked, eq: 1}
+      - {that: checked, eq: 1, label: "exactly 1 rdfied service found"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [rdfied-swarm-replicas]

@@ -27,7 +27,7 @@ checks:
       - {that: schedule, eq: "30 4 * * *", label: "scheduled daily 04:30 UTC"}
       - {that: ran, eq: true}
       - {that: run.exit_code, eq: 0}
-      - {that: marker_found, eq: true}
+      - {that: marker_found, eq: true, label: "log has 'Store build complete.'"}
     inv_ids: [store-last-task, sb-last-run]
 
   - id: job-dashboard-store-manifest
@@ -53,6 +53,6 @@ checks:
     request: {url: "https://aopwiki-dashboard.vhp4safety.nl/api/v2/manifest", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.store_built_at, max_age: {crit: 26h}}
-      - {that: json.versions, len_gte: 35}
+      - {that: json.store_built_at, max_age: {crit: 26h}, label: "plot store built under 26 h ago"}
+      - {that: json.versions, len_gte: 35, label: "≥ 35 releases in the published store"}
     inv_ids: [store-manifest-age]

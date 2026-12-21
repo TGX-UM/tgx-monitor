@@ -24,7 +24,7 @@ checks:
     request: {url: "https://nanosafety.rdf.bigcat-bioinformatics.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>Nanosafety Snorql UI</title>"}
+      - {that: body, contains: "<title>Nanosafety Snorql UI</title>", label: "page title is 'Nanosafety Snorql UI'"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [nanosafety-ui-presence]
 
@@ -36,7 +36,7 @@ checks:
     request: {url: "http://nanosafety.rdf.bigcat-bioinformatics.org/", follow: false}
     assert:
       - {that: status, eq: 301}
-      - {that: headers.location, eq: "https://nanosafety.rdf.bigcat-bioinformatics.org/"}
+      - {that: headers.location, eq: "https://nanosafety.rdf.bigcat-bioinformatics.org/", label: "redirects to https://nanosafety.rdf.bigcat-bioinformatics.org/"}
     inv_ids: [nanosafety-https-tls]
 
   - id: nanosafety-tls
@@ -74,7 +74,7 @@ checks:
       headers: {Accept: text/turtle}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "sd:Service"}
+      - {that: body, contains: "sd:Service", label: "service description has an sd:Service"}
       - {that: body, matches: '(?s)@prefix (ns\d+):\s*<https://nanosafety\.rdf\.bigcat-bioinformatics\.org/>.*sd:endpoint\s+\1:sparql', label: "sd:endpoint is the public HTTPS URL"}
     inv_ids: [nanosafety-sd]
 
@@ -102,9 +102,9 @@ checks:
       file: q/rdf-portals-legacy/nanosafety-classes.rq
       pivot: {key: k, value: n}
     assert:
-      - {that: by.owlClass, eq: 194235}
-      - {that: by.assay, eq: 8120}
-      - {that: by.material, eq: 1160}
+      - {that: by.owlClass, eq: 194235, label: "194235 OWL classes"}
+      - {that: by.assay, eq: 8120, label: "8120 assays"}
+      - {that: by.material, eq: 1160, label: "1160 nanomaterials"}
     inv_ids: [nanosafety-class-shape]
 
   - id: nanosafety-riskgone-canary
@@ -116,9 +116,9 @@ checks:
       endpoint: "https://nanosafety.rdf.bigcat-bioinformatics.org/sparql"
       file: q/rdf-portals-legacy/nanosafety-riskgone.rq
     assert:
-      - {that: first.assays, eq: 7}
-      - {that: first.types, eq: 35}
-      - {that: first.names, eq: 83}
+      - {that: first.assays, eq: 7, label: "RiskGONE canary: 7 assays"}
+      - {that: first.types, eq: 35, label: "RiskGONE canary: 35 types"}
+      - {that: first.names, eq: 83, label: "RiskGONE canary: 83 names"}
     inv_ids: [nanosafety-canary-riskgone]
 
   - id: nanosafety-ui-config
@@ -129,8 +129,8 @@ checks:
     request: {url: "https://nanosafety.rdf.bigcat-bioinformatics.org/assets/js/config.js"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: 'endpoint: "https://nanosafety.rdf.bigcat-bioinformatics.org/sparql"'}
-      - {that: body, contains: 'defaultGraph: "http://nanosafety.org"'}
+      - {that: body, contains: 'endpoint: "https://nanosafety.rdf.bigcat-bioinformatics.org/sparql"', label: "UI endpoint is the public HTTPS /sparql URL"}
+      - {that: body, contains: 'defaultGraph: "http://nanosafety.org"', label: "UI default graph is http://nanosafety.org"}
     inv_ids: [nanosafety-ui-config]
 
   - id: nanosafety-replicas
@@ -142,6 +142,6 @@ checks:
     purpose: Both the database and the query page must be running.
     request: {check: replicas, services: ["nanosafety_*"]}
     assert:
-      - {that: checked, eq: 2}
+      - {that: checked, eq: 2, label: "exactly 2 nanosafety services found"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [nanosafety-swarm-replicas]

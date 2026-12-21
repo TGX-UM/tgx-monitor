@@ -19,9 +19,9 @@ checks:
     request: {url: "https://toxtempassistant.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>ToxTempAssistant | LLM-assisted ToxTemp (OECD GD211) drafting"}
+      - {that: body, contains: "<title>ToxTempAssistant | LLM-assisted ToxTemp (OECD GD211) drafting", label: "page has the ToxTempAssistant title"}
       - {that: body, matches: 'v\d+\.\d+\.\d+', label: shows a release number}
-      - {that: size, gt: 30000}
+      - {that: size, gt: 30000, label: "front page larger than 30,000 bytes"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [toxtemp-public-root]
 
@@ -41,7 +41,7 @@ checks:
       - {that: completed, eq: true}
       - {that: steps.0.status, eq: 200}
       - {that: steps.1.status, eq: 200}
-      - {that: steps.1.content_type, contains: xml}
+      - {that: steps.1.content_type, contains: xml, label: "sitemap served as XML"}
       - {that: steps.2.status, eq: 200}
       - {that: steps.3.status, eq: 200}
       - {that: last.size, gt: 50000, label: the question list renders from the database}
@@ -57,7 +57,7 @@ checks:
     request: {url: "https://toxtempassistant.vhp4safety.nl/stats/", follow: false}
     assert:
       - {that: status, eq: 302}
-      - {that: headers.location, contains: "/login/?next=/stats/"}
+      - {that: headers.location, contains: "/login/?next=/stats/", label: "redirects to /login/?next=/stats/"}
     inv_ids: [toxtemp-auth-gate]
 
   - id: toxtemp-release
@@ -72,7 +72,7 @@ checks:
         http_json: {url: "https://api.github.com/repos/johannehouweling/ToxTempAssistant/releases/latest", path: tag_name}
         on_error: unknown
     assert:
-      - {that: left, eq_path: right}
+      - {that: left, eq_path: right, label: "site runs the latest GitHub release"}
     inv_ids: [toxtemp-version-parity]
 
   - id: toxtemp-tls

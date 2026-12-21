@@ -30,10 +30,10 @@ checks:
       - {that: steps.1.content_type, contains: text/turtle, label: "/ is Turtle"}
       - {that: steps.1.body, contains: "sd:Service", label: "/ describes an sd:Service"}
       - {that: last.status, eq: 200}
-      - {that: last.headers.content-type, contains: text/turtle}
-      - {that: last.body, contains: "sd:Service"}
-      - {that: last.body, contains: "dcterms:modified"}
-      - {that: last.size, gte: 1000}
+      - {that: last.headers.content-type, contains: text/turtle, label: "/sparql is Turtle"}
+      - {that: last.body, contains: "sd:Service", label: "/sparql describes an sd:Service"}
+      - {that: last.body, contains: "dcterms:modified", label: "/sparql has dcterms:modified"}
+      - {that: last.size, gte: 1000, label: "/sparql description ≥ 1000 bytes"}
     inv_ids: [sd-served]
 
   - id: aopwiki-void-per-node
@@ -45,8 +45,8 @@ checks:
     request: {url: "https://aopwiki.rdf.bigcat-bioinformatics.org/.well-known/void", headers: {Accept: text/html}}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/turtle}
-      - {that: size, gte: 90000}
+      - {that: headers.content-type, contains: text/turtle, label: "VoID served as Turtle"}
+      - {that: size, gte: 90000, label: "VoID ≥ 90 KB"}
     inv_ids: [void-served-per-node, infra-per-node-routing]
 
   - id: aopwiki-void-rdfxml
@@ -57,8 +57,8 @@ checks:
     request: {url: "https://aopwiki.rdf.bigcat-bioinformatics.org/.well-known/void", headers: {Accept: application/rdf+xml}}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: application/rdf+xml}
-      - {that: size, gte: 300000}
+      - {that: headers.content-type, contains: application/rdf+xml, label: "VoID served as RDF/XML"}
+      - {that: size, gte: 300000, label: "RDF/XML VoID ≥ 300 KB"}
     inv_ids: [void-negotiation]
 
   - id: aopwiki-cors-star

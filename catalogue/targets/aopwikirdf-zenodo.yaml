@@ -18,12 +18,12 @@ checks:
     request: {url: "https://zenodo.org/api/records/13353286/versions/latest", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.metadata.publication_date, max_age: {warn: 33d, crit: 35d}}
-      - {that: json.metadata.version, matches: '^\d{4}-\d{2}$'}
-      - {that: json.files, len_eq: 5}
-      - {that: body, contains: '"key": "AOPWikiRDF-Genes.ttl"'}
-      - {that: body, contains: '"key": "AOPWikiRDF-Enriched.ttl"'}
-      - {that: body, contains: '"key": "AOPWikiRDF-Void.ttl"'}
-      - {that: body, contains: '"key": "ServiceDescription.ttl"'}
+      - {that: json.metadata.publication_date, max_age: {warn: 33d, crit: 35d}, label: "newest version under 35 days old (warn at 33)"}
+      - {that: json.metadata.version, matches: '^\d{4}-\d{2}$', label: "version labelled with its month (YYYY-MM)"}
+      - {that: json.files, len_eq: 5, label: "exactly 5 files in the newest version"}
+      - {that: body, contains: '"key": "AOPWikiRDF-Genes.ttl"', label: "has AOPWikiRDF-Genes.ttl"}
+      - {that: body, contains: '"key": "AOPWikiRDF-Enriched.ttl"', label: "has AOPWikiRDF-Enriched.ttl"}
+      - {that: body, contains: '"key": "AOPWikiRDF-Void.ttl"', label: "has AOPWikiRDF-Void.ttl"}
+      - {that: body, contains: '"key": "ServiceDescription.ttl"', label: "has ServiceDescription.ttl"}
       - {that: body, matches: '"key": "AOPWikiRDF\.ttl", "size": (1[5-9]\d{6}|[2-9]\d{7}|[1-9]\d{8}),', label: "AOPWikiRDF.ttl ≥ 15 MB"}
     inv_ids: [zenodo-latest, zenodo-files]

@@ -34,7 +34,7 @@ checks:
     request: {url: "https://www.r-odaf.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, matches: '<title>[^<]*R-ODAF[^<]*</title>'}
+      - {that: body, matches: '<title>[^<]*R-ODAF[^<]*</title>', label: "page title mentions R-ODAF"}
     inv_ids: [rodaf-presence-both-hosts]
   - id: rodaf-http-redirect
     kind: http
@@ -44,7 +44,7 @@ checks:
     request: {url: "http://r-odaf.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, eq: "https://r-odaf.nl/"}
+      - {that: headers.location, eq: "https://r-odaf.nl/", label: "redirects to https://r-odaf.nl/"}
     inv_ids: [rodaf-presence-both-hosts]
   - id: rodaf-www-http-redirect
     kind: http
@@ -54,7 +54,7 @@ checks:
     request: {url: "http://www.r-odaf.nl/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, eq: "https://www.r-odaf.nl/"}
+      - {that: headers.location, eq: "https://www.r-odaf.nl/", label: "redirects to https://www.r-odaf.nl/"}
     inv_ids: [rodaf-presence-both-hosts]
   - id: rodaf-tls
     kind: tls
@@ -66,8 +66,8 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: r-odaf.nl}
-      - {that: san, has: www.r-odaf.nl}
+      - {that: san, has: r-odaf.nl, label: "certificate names r-odaf.nl"}
+      - {that: san, has: www.r-odaf.nl, label: "certificate names www.r-odaf.nl"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [rodaf-presence-both-hosts]
@@ -79,7 +79,7 @@ checks:
     request: {url: "https://r-odaf.nl/__sockjs__/info", parse_json: true}
     assert:
       - {that: status, eq: 200}
-      - {that: json.websocket, eq: true}
+      - {that: json.websocket, eq: true, label: "SockJS offers websockets"}
     inv_ids: [rodaf-sockjs-info]
   - id: rodaf-session
     kind: shiny
@@ -89,11 +89,11 @@ checks:
     purpose: Opens a real app session, to catch the app looking up while its analysis side is dead.
     request: {url: "https://r-odaf.nl/", robust: true, ws_wait: 20}
     assert:
-      - {that: page_status, eq: 200}
-      - {that: page_has_shiny, eq: true}
-      - {that: websocket, eq: true}
-      - {that: ws_open, eq: true}
-      - {that: ws_ms, lt: 10000, warn: true}
+      - {that: page_status, eq: 200, label: "app page answers 200"}
+      - {that: page_has_shiny, eq: true, label: "page loads Shiny"}
+      - {that: websocket, eq: true, label: "SockJS offers websockets"}
+      - {that: ws_open, eq: true, label: "Shiny session opens over the websocket"}
+      - {that: ws_ms, lt: 10000, warn: true, label: "session opens within 10 s"}
     inv_ids: [rodaf-shiny-session]
   - id: rodaf-replicas
     kind: swarm

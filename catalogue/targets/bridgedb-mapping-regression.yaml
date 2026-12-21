@@ -23,7 +23,7 @@ checks:
       steps: [{url: "https://webservice.bridgedb.org/Human/xrefs/H/TP53"}]
     assert:
       - {that: last.status, eq: 200}
-      - {that: last.headers.content-type, contains: text/plain}
+      - {that: last.headers.content-type, contains: text/plain, label: "answer is plain text (text/plain)"}
       - {that: last.first_line, matches: '^[^\t{\[]+\t[^\t]+$', label: "first line is identifier<TAB>source, not JSON"}
       - {that: last.body, not_matches: '(^|\s)(ncbigene|hgnc\.symbol|chebi|ensembl):', label: "no bioregistry-style prefixes"}
       - {that: last.lines, gte: 100, label: "TP53 maps to many identifiers"}
@@ -45,11 +45,11 @@ checks:
         n: {tsv_count_by_key: {key: 0, value: 2}}
     assert:
       - {that: last.status, eq: 200}
-      - {that: last.lines, eq: 3}
-      - {that: derived.keys, eq: [BRCA1, EGFR, TP53]}
-      - {that: derived.systems, eq: [HGNC]}
+      - {that: last.lines, eq: 3, label: "one row for each of the 3 genes"}
+      - {that: derived.keys, eq: [BRCA1, EGFR, TP53], label: "rows for exactly BRCA1, EGFR and TP53"}
+      - {that: derived.systems, eq: [HGNC], label: "all inputs read as HGNC symbols"}
       - {that: derived.sets, eq: 3, label: "each input has its own mapping set"}
-      - {that: derived.n.TP53, gte: 100}
+      - {that: derived.n.TP53, gte: 100, label: "TP53 has ≥ 100 mappings"}
       - {that: derived.n.TP53, gte: 579, warn: true, label: "TP53 ≈ 609"}
       - {that: derived.n.TP53, lte: 639, warn: true, label: "TP53 ≈ 609 (upper)"}
       - {that: derived.n.BRCA1, gte: 937, warn: true, label: "BRCA1 ≈ 986"}
@@ -71,8 +71,8 @@ checks:
         n: {tsv_count_by_key: {key: 0, value: 2}}
     assert:
       - {that: last.status, eq: 200}
-      - {that: last.lines, eq: 3}
-      - {that: derived.keys, eq: [BRCA1, EGFR, TP53]}
+      - {that: last.lines, eq: 3, label: "one row for each of the 3 genes"}
+      - {that: derived.keys, eq: [BRCA1, EGFR, TP53], label: "rows for exactly BRCA1, EGFR and TP53"}
       - {that: derived.sets, eq: 3, label: "each input has its own mapping set"}
       - {that: derived.n.TP53, gte: 579, warn: true, label: "TP53 ≈ 609"}
       - {that: derived.n.BRCA1, gte: 937, warn: true, label: "BRCA1 ≈ 986"}
@@ -87,7 +87,7 @@ checks:
       steps: [{url: "https://webservice.bridgedb.org/Human/xrefs/H/BRCA1"}]
     assert:
       - {that: last.status, eq: 200}
-      - {that: last.lines, gte: 100}
+      - {that: last.lines, gte: 100, label: "BRCA1 has ≥ 100 mappings"}
       - {that: last.lines, gte: 937, warn: true, label: "BRCA1 within 5% of the 986 baseline"}
       - {that: last.lines, lte: 1035, warn: true, label: "BRCA1 within 5% of the 986 baseline (upper)"}
     inv_ids: [bridgedb-mapping-get-counts]
@@ -100,7 +100,7 @@ checks:
       steps: [{url: "https://webservice.bridgedb.org/Human/xrefs/H/EGFR"}]
     assert:
       - {that: last.status, eq: 200}
-      - {that: last.lines, gte: 100}
+      - {that: last.lines, gte: 100, label: "EGFR has ≥ 100 mappings"}
       - {that: last.lines, gte: 560, warn: true, label: "EGFR within 5% of the 590 baseline"}
       - {that: last.lines, lte: 620, warn: true, label: "EGFR within 5% of the 590 baseline (upper)"}
     inv_ids: [bridgedb-mapping-get-counts]
@@ -120,14 +120,14 @@ checks:
     assert:
       - {that: steps.0.body, matches: "^DTXSID7020182\tEPA CompTox$", label: "single CAS lookup is TSV with the CompTox id"}
       - {that: last.status, eq: 200}
-      - {that: last.lines, eq: 2}
-      - {that: derived.systems, eq: [CAS]}
-      - {that: derived.byk.80-05-7, contains: "Ch:HMDB"}
-      - {that: derived.byk.80-05-7, contains: "Ce:CHEBI:"}
-      - {that: derived.byk.80-05-7, contains: "Wd:Q"}
-      - {that: derived.byk.50-28-2, contains: "Ch:HMDB"}
-      - {that: derived.byk.50-28-2, contains: "Ce:CHEBI:"}
-      - {that: derived.byk.50-28-2, contains: "Wd:Q"}
+      - {that: last.lines, eq: 2, label: "batch answer has one row per CAS number (2)"}
+      - {that: derived.systems, eq: [CAS], label: "all inputs read as CAS numbers"}
+      - {that: derived.byk.80-05-7, contains: "Ch:HMDB", label: "CAS 80-05-7 maps to HMDB"}
+      - {that: derived.byk.80-05-7, contains: "Ce:CHEBI:", label: "CAS 80-05-7 maps to ChEBI"}
+      - {that: derived.byk.80-05-7, contains: "Wd:Q", label: "CAS 80-05-7 maps to Wikidata"}
+      - {that: derived.byk.50-28-2, contains: "Ch:HMDB", label: "CAS 50-28-2 maps to HMDB"}
+      - {that: derived.byk.50-28-2, contains: "Ce:CHEBI:", label: "CAS 50-28-2 maps to ChEBI"}
+      - {that: derived.byk.50-28-2, contains: "Wd:Q", label: "CAS 50-28-2 maps to Wikidata"}
     inv_ids: [bridgedb-mapping-aopwikirdf-paths]
   - id: bridgedb-map-aopwikirdf-genes
     kind: roundtrip
@@ -143,11 +143,11 @@ checks:
         byk: {tsv_by_key: {key: 0, value: 2}}
     assert:
       - {that: last.status, eq: 200}
-      - {that: last.lines, eq: 2}
-      - {that: derived.systems, eq: [Entrez Gene]}
-      - {that: derived.sets, eq: 2}
-      - {that: derived.byk.7157, matches: '(^|,)H:TP53(,|$)'}
-      - {that: derived.byk.672, matches: '(^|,)H:BRCA1(,|$)'}
+      - {that: last.lines, eq: 2, label: "one row per Entrez id (2)"}
+      - {that: derived.systems, eq: [Entrez Gene], label: "all inputs read as Entrez Gene ids"}
+      - {that: derived.sets, eq: 2, label: "each Entrez id has its own mapping set"}
+      - {that: derived.byk.7157, matches: '(^|,)H:TP53(,|$)', label: "Entrez 7157 maps to HGNC TP53"}
+      - {that: derived.byk.672, matches: '(^|,)H:BRCA1(,|$)', label: "Entrez 672 maps to HGNC BRCA1"}
     inv_ids: [bridgedb-mapping-aopwikirdf-paths]
   - id: bridgedb-map-metabolite
     kind: roundtrip
@@ -158,9 +158,9 @@ checks:
       steps: [{url: "https://webservice.bridgedb.org/Human/xrefs/Ce/CHEBI:16842"}]
     assert:
       - {that: last.status, eq: 200}
-      - {that: last.lines, gte: 12}
-      - {that: last.body, matches: "\tHMDB$"}
-      - {that: last.body, matches: "\tWikidata$"}
+      - {that: last.lines, gte: 12, label: "CHEBI:16842 has ≥ 12 mappings"}
+      - {that: last.body, matches: "\tHMDB$", label: "CHEBI:16842 maps to HMDB"}
+      - {that: last.body, matches: "\tWikidata$", label: "CHEBI:16842 maps to Wikidata"}
     inv_ids: [bridgedb-mapping-metabolite]
   - id: bridgedb-map-smoke
     kind: roundtrip
@@ -178,13 +178,13 @@ checks:
         - {url: "/Mus%20musculus/xrefs/En/ENSMUSG00000017146", capture: {mgi: {regex: '^(Brca1)\tMGI$'}}}
         - {url: "/Homo%20sapiens/attributes/En/ENSG00000139618", capture: {symbol: {regex: '^Symbol\t(\S+)$'}}}
     assert:
-      - {that: captures.hgnc, eq: BRCA2}
-      - {that: captures.entrez, eq: "675"}
-      - {that: captures.wd, eq: Q17853272}
-      - {that: captures.mgi, eq: Brca1}
-      - {that: captures.symbol, eq: BRCA2}
-      - {that: steps.0.body, not_matches: '\AUnrecognized query'}
-      - {that: steps.2.body, not_matches: '\AUnrecognized query'}
+      - {that: captures.hgnc, eq: BRCA2, label: "human Ensembl ENSG00000139618 maps to HGNC BRCA2"}
+      - {that: captures.entrez, eq: "675", label: "ENSG00000139618 maps to Entrez Gene 675"}
+      - {that: captures.wd, eq: Q17853272, label: "ENSG00000139618 maps to Wikidata Q17853272"}
+      - {that: captures.mgi, eq: Brca1, label: "mouse ENSMUSG00000017146 maps to MGI Brca1"}
+      - {that: captures.symbol, eq: BRCA2, label: "ENSG00000139618 has the Symbol attribute BRCA2"}
+      - {that: steps.0.body, not_matches: '\AUnrecognized query', label: "human Ensembl lookup is recognised"}
+      - {that: steps.2.body, not_matches: '\AUnrecognized query', label: "mouse Ensembl lookup is recognised"}
     inv_ids: [bridgedb-mapping-smoke]
   - id: bridgedb-map-discovery
     kind: roundtrip
@@ -202,11 +202,11 @@ checks:
         systems: {tsv_distinct: 1}
     assert:
       - {that: steps.0.body, matches: '(?:[^\n]+\n){40}', label: "≥ 40 source data sources"}
-      - {that: steps.0.body, matches: '^Wikidata$'}
+      - {that: steps.0.body, matches: '^Wikidata$', label: "Wikidata among the source data sources"}
       - {that: steps.1.body, matches: '(?:[^\n]+\n){40}', label: "≥ 40 target data sources"}
-      - {that: steps.1.body, matches: '^Wikidata$'}
+      - {that: steps.1.body, matches: '^Wikidata$', label: "Wikidata among the target data sources"}
       - {that: steps.2.body, matches: '\Atrue\s*\Z', label: "free search is supported"}
-      - {that: last.lines, eq: 5}
-      - {that: last.body, matches: '^TP53\S*\tHGNC$'}
-      - {that: derived.systems, eq: [HGNC]}
+      - {that: last.lines, eq: 5, label: "TP53 search returns exactly 5 results (the cap)"}
+      - {that: last.body, matches: '^TP53\S*\tHGNC$', label: "search finds TP53 as an HGNC symbol"}
+      - {that: derived.systems, eq: [HGNC], label: "search results are all HGNC"}
     inv_ids: [bridgedb-mapping-catalogue]

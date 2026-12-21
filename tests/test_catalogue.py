@@ -245,7 +245,8 @@ def test_probe_ids_per_vantage_point(tmp_path):
 def test_check_defaults(tmp_path):
     c = make(tmp_path).checks["svc-a-up"][1]
     assert c.interval_s == 900 and c.timeout_s == 30 and c.via == ["public"]
-    assert c.enabled and c.public is None and c.assert_ == [{"that": "status", "eq": 200}]
+    assert c.enabled and c.public is None and c.assert_ == [{"that": "status", "eq": 200,
+                                                                   "label": "answers HTTP 200"}]
 
 
 # ---------------------------------------------------------------- leaks

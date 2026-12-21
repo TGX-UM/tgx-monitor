@@ -50,9 +50,11 @@ checks:
     describe: The weekly fetch of pathway citations succeeded within the past eight days.
     purpose: Keeps the "cited in" lists on pathway pages up to date.
     request: {repo: wikipathways/wikipathways-database, workflow: scheduled_citedin_update.yml}
+    # A failed last run is amber only: on 2026-12-14 a manual run over all pathways failed the
+    # day after the weekly one had succeeded. Whether the lists are current is the success age.
     assert:
       - {that: state, eq: active}
-      - {that: completed_conclusion, eq: success}
+      - {that: completed_conclusion, eq: success, warn: true, label: "the last completed run succeeded"}
       - {that: last_success_at, max_age: {crit: 8d}}
     inv_ids: [wpdb-weekly-jobs]
 

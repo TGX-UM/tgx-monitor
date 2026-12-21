@@ -33,6 +33,17 @@ log = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 1
 
+# Nightly retention works in short transactions so the event loop, which needs the store
+# lock for every result it saves, never waits long (see Store.rollup_and_prune).
+PRUNE_BATCH = 2000      # rows per DELETE transaction (at most; shrinks when slow)
+VACUUM_STEP = 256       # pages per incremental_vacuum step (1 MiB, at most)
+VACUUM_MAX_PAGES = 25600  # pages returned to the file per night (100 MiB); the rest is reused
+PRUNE_PAUSE_S = 0.05    # lock released at least this long between steps
+STEP_TARGET_S = 1.0     # a nightly step should hold the store lock about this long
+ROLLUP_CHUNK = 64       # probes per rollup write transaction (at most)
+ROLLUP_SETTLE = dt.timedelta(minutes=15)  # a day counts as complete this long after it ends
+CACHE_KIB = 16384       # SQLite page cache: index pages the nightly revisits stay in memory
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 
@@ -134,6 +145,7 @@ class Store:
             self._db.execute("PRAGMA synchronous=FULL")
             self._db.execute("PRAGMA foreign_keys=ON")
             self._db.execute("PRAGMA auto_vacuum=INCREMENTAL")
+            self._db.execute(f"PRAGMA cache_size=-{CACHE_KIB}")
             self._db.executescript(SCHEMA)
             self.set_meta("schema_version", str(SCHEMA_VERSION))
 
@@ -233,43 +245,209 @@ class Store:
                      (iso(), who, action, detail))
 
     # ------------------------------------------------------------------ maintenance
-    def rollup_and_prune(self, now: dt.datetime | None = None) -> dict[str, int]:
+    def rollup_and_prune(self, now: dt.datetime | None = None,
+                         since: dt.datetime | None = None, batch: int = PRUNE_BATCH,
+                         pause: float = PRUNE_PAUSE_S) -> dict[str, int]:
+        """Nightly rollups, then retention, in steps that each hold the store lock for
+        about ``STEP_TARGET_S`` and then let go at least as long as they held it.
+
+        The event loop takes the same lock for every result it saves and for ``/livez``.
+        2026-12-17..20: one transaction per night stalled it past the health check. #61
+        and #63 split the work into short transactions, but on Gluster a "short" one was
+        not short: an hourly rollup replaced ~880 rows that sit on ~880 different index
+        pages (several MB journalled and written with synchronous=FULL), a 2000-row delete
+        touched a page per probe, and with a 50 ms pause between them the loop held the
+        lock only in the gaps. /livez took 1-8 s and the health check killed core every
+        ~23 minutes (sampled 2026-12-20 20:47 UTC). Now:
+
+        * rollups read the raw results a slice at a time and write by probe, a whole day
+          per write, so a probe's 24 hourly rows share their index page;
+        * every step is sized by how long the last one held the lock (``_Pacer``) and is
+          followed by a pause at least as long, so the loop gets the lock at least half
+          the time;
+        * days that are complete are recorded (meta ``rollup_span``), so a killed run
+          resumes where it stopped instead of starting over at the oldest missed night.
+
+        Rollups cover whole UTC days from ``since`` (the night before the last completed
+        one, so nights that were missed are caught up) or two days back, whichever is
+        earlier, through today.
+        """
         now = now or utcnow()
         cutoff_raw = iso(now - dt.timedelta(days=35))
         cutoff_ev = iso(now - dt.timedelta(days=90))
         cutoff_hour = iso(now - dt.timedelta(days=400))
-        stats: dict[str, int] = {}
-        with self.transaction() as db:
-            for table, width in (("rollup_hourly", 13), ("rollup_daily", 10)):
-                col = "hour" if table == "rollup_hourly" else "day"
-                db.execute(
-                    f"INSERT OR REPLACE INTO {table}(probe_id,{col},n,ok,failed,unknown,p50_ms) "
-                    f"SELECT probe_id, substr(started_at,1,{width}) AS b, COUNT(*), "
-                    "SUM(status='ok'), SUM(status='failed'), SUM(status='unknown'), "
-                    "AVG(duration_ms) FROM results INDEXED BY results_ts WHERE started_at >= ? "
-                    "GROUP BY probe_id, b",
-                    (iso(now - dt.timedelta(days=2)),))
-            stats["results"] = db.execute("DELETE FROM results WHERE started_at < ?",
-                                          (cutoff_raw,)).rowcount
+        first = min(now - dt.timedelta(days=2), since or now)
+        first = max(first, now - dt.timedelta(days=34))  # older raw rows may be pruned
+        day = self._rollup_resume(first.date())
+        base = self._rollup_base(first.date())
+        read = _Pacer(60, pause, lo=5, hi=60)          # minutes of results per read
+        write = _Pacer(ROLLUP_CHUNK, pause, lo=4, hi=ROLLUP_CHUNK)  # probes per write
+        while day <= now.date():
+            started = time.monotonic()
+            rows = self._rollup_day(day, now, read, write)
+            if dt.datetime.combine(day + dt.timedelta(days=1), dt.time(),
+                                   tzinfo=dt.UTC) + ROLLUP_SETTLE <= now:
+                self.set_meta("rollup_span", f"{base.isoformat()}/{day.isoformat()}")
+            log.info("rollup %s: %d hourly rows (%.1fs, longest lock %.2fs)", day, rows,
+                     time.monotonic() - started, max(read.longest, write.longest))
+            day += dt.timedelta(days=1)
+        stats = {
+            "results": self._delete_batched(
+                "DELETE FROM results WHERE rowid IN (SELECT rowid FROM results "
+                "INDEXED BY results_ts WHERE started_at < ? LIMIT ?)", (cutoff_raw,),
+                batch, pause),
             # metrics and evidence have no index on their time column, and a plain
-            # DELETE ... WHERE ts < ? read the whole table under the store lock every night
-            # (the prune took ~25 s while deleting nothing, 2026-12). Rows arrive in time
-            # order, so only rowids below the first one still kept can go; the time test
-            # stays, so a late straggler waits for a later night instead of being lost.
-            stats["metrics"] = db.execute(
-                "DELETE FROM metrics WHERE rowid < COALESCE((SELECT rowid FROM metrics "
-                "WHERE ts >= ? ORDER BY rowid LIMIT 1), (SELECT MAX(rowid) + 1 FROM metrics)) "
-                "AND ts < ?", (cutoff_raw, cutoff_raw)).rowcount
-            stats["evidence"] = db.execute(
-                "DELETE FROM evidence WHERE result_id < COALESCE((SELECT result_id FROM "
-                "evidence WHERE created_at >= ? ORDER BY result_id LIMIT 1), "
-                "(SELECT MAX(result_id) + 1 FROM evidence)) AND created_at < ?",
-                (cutoff_ev, cutoff_ev)).rowcount
-            stats["rollup_hourly"] = db.execute("DELETE FROM rollup_hourly WHERE hour < ?",
-                                                (cutoff_hour[:13],)).rowcount
-        with self._lock:  # the pragma runs one step per row fetched: drain it
-            self._db.execute("PRAGMA incremental_vacuum").fetchall()
+            # DELETE ... WHERE ts < ? read the whole table under the store lock every
+            # night (~25 s while deleting nothing, 2026-12). Rows arrive in time order, so
+            # only rowids below the first one still kept can go; the time test stays, so a
+            # late straggler waits for a later night instead of being lost.
+            "metrics": self._delete_batched(
+                "DELETE FROM metrics WHERE rowid IN (SELECT rowid FROM metrics WHERE "
+                "rowid < ? AND ts < ? ORDER BY rowid LIMIT ?)",
+                (self._first_kept("metrics", "rowid", "ts", cutoff_raw), cutoff_raw),
+                batch, pause),
+            "evidence": self._delete_batched(
+                "DELETE FROM evidence WHERE result_id IN (SELECT result_id FROM evidence "
+                "WHERE result_id < ? AND created_at < ? ORDER BY result_id LIMIT ?)",
+                (self._first_kept("evidence", "result_id", "created_at", cutoff_ev),
+                 cutoff_ev), batch, pause),
+            "rollup_hourly": self._delete_batched(
+                "DELETE FROM rollup_hourly WHERE rowid IN (SELECT rowid FROM rollup_hourly "
+                "WHERE hour < ? LIMIT ?)", (cutoff_hour[:13],), batch, pause),
+        }
+        # Give freed pages back to the file a few at a time, and at most VACUUM_MAX_PAGES
+        # a night: one incremental_vacuum moves every free page in a single write
+        # transaction, and free pages left over are simply reused by new rows.
+        vac = _Pacer(VACUUM_STEP, pause, lo=16, hi=VACUUM_STEP)
+        returned = 0
+
+        def vacuum(pages: int) -> int:
+            with self._lock:
+                free = self._db.execute("PRAGMA freelist_count").fetchone()[0]
+                if free:
+                    self._db.execute(f"PRAGMA incremental_vacuum({pages})").fetchall()
+            return min(free, pages)
+
+        while returned < VACUUM_MAX_PAGES:
+            n = vac.step(vacuum)
+            if not n:
+                break
+            returned += n
+        log.info("prune: %s, %d pages returned (longest lock %.2fs)", stats, returned,
+                 vac.longest)
         return stats
+
+    def _rollup_base(self, first: dt.date) -> dt.date:
+        span = _span(self.get_meta("rollup_span"))
+        if span and span[0] <= first <= span[1] + dt.timedelta(days=1):
+            return span[0]
+        return first
+
+    def _rollup_resume(self, first: dt.date) -> dt.date:
+        """The first day still to roll up: past the complete days already recorded, when
+        those reach back to ``first``; else ``first`` itself."""
+        span = _span(self.get_meta("rollup_span"))
+        if span and span[0] <= first <= span[1] + dt.timedelta(days=1):
+            return max(first, span[1] + dt.timedelta(days=1))
+        return first
+
+    def _rollup_day(self, day: dt.date, now: dt.datetime, read: _Pacer,
+                    write: _Pacer) -> int:
+        """Roll up one UTC day: read its results in slices, add them up here, write the
+        hourly and daily rows by probe. Returns the number of hourly rows written."""
+        agg: dict[tuple[str, str], list[float]] = {}  # n, ok, failed, unknown, ms sum, ms n
+        t = dt.datetime.combine(day, dt.time(), tzinfo=dt.UTC)
+        day_end = t + dt.timedelta(days=1)
+        while t < day_end and t <= now:
+            def slice_(minutes: int, t: dt.datetime = t) -> dt.datetime:
+                stop = min(t + dt.timedelta(minutes=minutes), day_end)
+                with self._lock:
+                    rows = self._db.execute(
+                        "SELECT probe_id, status, duration_ms, started_at FROM results "
+                        "INDEXED BY results_ts WHERE started_at >= ? AND started_at < ?",
+                        (iso(t), iso(stop))).fetchall()
+                for probe, status, ms, at in rows:
+                    a = agg.setdefault((probe, at[:13]), [0, 0, 0, 0, 0.0, 0])
+                    a[0] += 1
+                    if status in ("ok", "failed", "unknown"):
+                        a[("ok", "failed", "unknown").index(status) + 1] += 1
+                    if ms is not None:
+                        a[4] += ms
+                        a[5] += 1
+                return stop
+
+            t = read.step(slice_)
+        probes = sorted({p for p, _ in agg})
+        hours = sorted(agg)
+        i = 0
+        while i < len(probes):
+            def put(size: int, i: int = i) -> int:
+                chunk = set(probes[i:i + size])
+                hourly = [(p, h, int(a[0]), int(a[1]), int(a[2]), int(a[3]),
+                           a[4] / a[5] if a[5] else None)
+                          for (p, h) in hours if p in chunk for a in (agg[(p, h)],)]
+                daily = []
+                for p in sorted(chunk):
+                    mine = [r for r in hourly if r[0] == p]
+                    timed = [r for r in mine if r[6] is not None]
+                    n = sum(r[2] for r in mine)
+                    # as SUM(p50_ms * n) / SUM(n) over the hourly rows did
+                    p50 = sum(r[6] * r[2] for r in timed) / n if timed and n else None
+                    daily.append((p, day.isoformat(), n, sum(r[3] for r in mine),
+                                  sum(r[4] for r in mine), sum(r[5] for r in mine), p50))
+                with self.transaction() as db:
+                    db.executemany("INSERT OR REPLACE INTO rollup_hourly(probe_id,hour,n,ok,"
+                                   "failed,unknown,p50_ms) VALUES(?,?,?,?,?,?,?)", hourly)
+                    db.executemany("INSERT OR REPLACE INTO rollup_daily(probe_id,day,n,ok,"
+                                   "failed,unknown,p50_ms) VALUES(?,?,?,?,?,?,?)", daily)
+                return i + len(chunk)
+
+            i = write.step(put)
+        return len(hours)
+
+    def _first_kept(self, table: str, key: str, ts: str, cutoff: str) -> int:
+        """The first ``key`` whose row is not older than ``cutoff``, by binary search over
+        the key (rows arrive in time order). A scan to it read every old row under the
+        lock: ~700k metrics rows after four missed nights. A late straggler can sit on
+        either side; the delete still tests the time, so it is never removed early."""
+        def at(k: int) -> str | None:
+            with self._lock:
+                row = self._db.execute(f"SELECT {ts} FROM {table} WHERE {key} >= ? "
+                                       f"ORDER BY {key} LIMIT 1", (k,)).fetchone()
+            return None if row is None else row[0]
+
+        with self._lock:
+            lo, hi = self._db.execute(f"SELECT MIN({key}), MAX({key}) FROM {table}").fetchone()
+        if lo is None:
+            return 0
+        hi += 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            t = at(mid)
+            if t is None or t >= cutoff:
+                hi = mid
+            else:
+                lo = mid + 1
+        return int(lo)
+
+    def _delete_batched(self, sql: str, params: tuple[Any, ...], batch: int,
+                        pause: float) -> int:
+        """Run ``sql`` (which ends in ``LIMIT ?``) in transactions of at most ``batch``
+        rows, fewer when a batch holds the lock too long, with a pause after each at least
+        as long as the batch held it, until a pass deletes fewer than it asked for."""
+        total = 0
+        pacer = _Pacer(batch, pause, lo=max(1, batch // 32), hi=batch)
+        while True:
+            asked = pacer.size
+
+            def one(size: int) -> int:
+                with self.transaction() as db:
+                    return db.execute(sql, (*params, size)).rowcount
+
+            n = pacer.step(one)
+            total += n
+            if n < asked:
+                return total
 
     def backup_to(self, dest: Path, scratch: Path | None = None,
                   copy_rate: float | None = None) -> dict[str, Any]:
@@ -328,6 +506,43 @@ def copy_paced(src: Path, dst: Path, rate: float | None = None,
                 ahead = done / rate - (time.monotonic() - started)
                 if ahead > 0:
                     time.sleep(ahead)
+
+
+def _span(value: str | None) -> tuple[dt.date, dt.date] | None:
+    """``rollup_span`` meta: ``<first>/<last>`` complete days rolled up without a gap."""
+    try:
+        a, b = (value or "").split("/")
+        return dt.date.fromisoformat(a), dt.date.fromisoformat(b)
+    except ValueError:
+        return None
+
+
+class _Pacer:
+    """Sizes the nightly's steps by how long the last one held the store lock.
+
+    A step that held it longer than ``target`` halves the size (down to ``lo``); one
+    that took under a quarter of it doubles the size (up to ``hi``). After each step
+    the lock stays free for at least as long as the step held it (and at least
+    ``pause``), so the event loop has it at least half the time. ``pause=0`` (tests)
+    does not sleep."""
+
+    def __init__(self, size: int, pause: float, lo: int, hi: int,
+                 target: float = STEP_TARGET_S) -> None:
+        self.size, self.pause, self.lo, self.hi, self.target = size, pause, lo, hi, target
+        self.longest = 0.0
+
+    def step(self, fn: Any) -> Any:
+        started = time.monotonic()
+        out = fn(self.size)
+        held = time.monotonic() - started
+        self.longest = max(self.longest, held)
+        if held > self.target:
+            self.size = max(self.lo, self.size // 2)
+        elif held < self.target / 4:
+            self.size = min(self.hi, self.size * 2)
+        if self.pause:
+            time.sleep(max(self.pause, held))
+        return out
 
 
 class _Tx:

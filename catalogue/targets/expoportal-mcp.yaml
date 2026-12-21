@@ -28,11 +28,11 @@ checks:
           json: {jsonrpc: "2.0", id: 1, method: tools/list}
     assert:
       - {that: status, eq: 200}
-      - {that: last.body, contains: '"name":"get_schema_card"'}
-      - {that: last.body, contains: '"name":"list_terms"'}
-      - {that: last.body, contains: '"name":"resolve_ontology"'}
-      - {that: last.body, contains: '"name":"run_sparql"'}
-      - {that: last.latency_ms, lt: 5000, warn: true}
+      - {that: last.body, contains: '"name":"get_schema_card"', label: "tool list has get_schema_card"}
+      - {that: last.body, contains: '"name":"list_terms"', label: "tool list has list_terms"}
+      - {that: last.body, contains: '"name":"resolve_ontology"', label: "tool list has resolve_ontology"}
+      - {that: last.body, contains: '"name":"run_sparql"', label: "tool list has run_sparql"}
+      - {that: last.latency_ms, lt: 5000, warn: true, label: "tool list answers in under 5 s"}
     inv_ids: [mcp-initialize]
 
   - id: expoportal-mcp-initialize
@@ -54,9 +54,9 @@ checks:
     assert:
       - {that: completed, eq: true}
       - {that: steps.0.status, eq: 200}
-      - {that: steps.0.body, contains: '"serverInfo":{"name":"expoportal-sparql"'}
+      - {that: steps.0.body, contains: '"serverInfo":{"name":"expoportal-sparql"', label: "handshake names the server expoportal-sparql"}
       - {that: last.status, eq: 200}
-      - {that: last.body, contains: '"name":"run_sparql"'}
+      - {that: last.body, contains: '"name":"run_sparql"', label: "session lists the run_sparql tool"}
     inv_ids: [mcp-initialize]
 
   - id: expoportal-mcp-run-sparql
@@ -79,7 +79,7 @@ checks:
           capture: {n: {regex: '\\"n\\": \\"(\d+)\\"'}}
     assert:
       - {that: status, eq: 200}
-      - {that: last.body, contains: '\"outcome\": \"ok\"'}
+      - {that: last.body, contains: '\"outcome\": \"ok\"', label: "run_sparql outcome is ok"}
       - {that: captures.n, gte: 126, label: "at least 126 ontologies (133 today)"}
     inv_ids: [mcp-run-sparql]
 
@@ -104,8 +104,8 @@ checks:
               arguments: {query: 'SELECT (bif:concat("a","b") AS ?x) WHERE {}'}
     assert:
       - {that: status, eq: 200}
-      - {that: last.body, contains: '\"outcome\": \"rejected\"'}
-      - {that: last.body, contains: '"isError":true'}
+      - {that: last.body, contains: '\"outcome\": \"rejected\"', label: "guard outcome is rejected"}
+      - {that: last.body, contains: '"isError":true', label: "guard reply is flagged isError"}
     inv_ids: [mcp-guard-canary]
 
   - id: expoportal-mcp-resolve
@@ -123,7 +123,7 @@ checks:
     assert:
       - {that: status, eq: 200}
       - {that: last.body, matches: '\\"matches\\": \[(?:\\n|\s)*\{(?:\\n|\s)*\\"acronym\\": \\"AOPO\\"', label: "first match is AOPO"}
-      - {that: last.body, contains: 'Adverse Outcome Pathways Ontology'}
+      - {that: last.body, contains: 'Adverse Outcome Pathways Ontology', label: "result names 'Adverse Outcome Pathways Ontology'"}
     inv_ids: [mcp-resolve-ontology]
 
   - id: expoportal-mcp-origin-guard
@@ -156,5 +156,5 @@ checks:
       headers: {Accept: text/html}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/html}
+      - {that: headers.content-type, contains: text/html, label: "page served as text/html"}
     inv_ids: [mcp-browser-page]

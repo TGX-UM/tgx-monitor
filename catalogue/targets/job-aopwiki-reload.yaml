@@ -43,9 +43,9 @@ checks:
       grace: 30m
       marker_re: 'triple count in http://aopwiki\.org/ ---[\s\S]*?^\s*(\d{5,})\s*$'
     assert:
-      - {that: marker_found, eq: true}
+      - {that: marker_found, eq: true, label: "log has the main graph's triple count"}
       - {that: marker, gte: 320000, label: "≥ 320,000 triples loaded"}
-      - {that: marker, max_drop_pct: 5, window: 21d}
+      - {that: marker, max_drop_pct: 5, window: 21d, label: "triple count down ≤ 5% from the 21-day median"}
     inv_ids: [aws-marker, reload-log-signal]
 
   - id: job-aopwiki-reload-load-list
@@ -61,7 +61,7 @@ checks:
       marker_re: '^/database/data/\S+\.ttl\s+(?:[013-9]|\d{2,})\s+\S.*$|^/database/data/\S+\.ttl\s+2\s+(?!NULL\s*$)\S.*$'
     assert:
       - {that: marker_found, eq: false, label: "no load_list row other than state 2 / NULL"}
-      - {that: last_run.exit_code, eq: 0}
+      - {that: last_run.exit_code, eq: 0, label: "last reload exited with code 0"}
     inv_ids: [reload-log-signal]
 
   - id: job-aopwiki-reload-source-size
@@ -76,5 +76,5 @@ checks:
     assert:
       - {that: status, eq: 200}
       - {that: headers.content-length, gte: 19500000, label: "AOPWikiRDF.ttl ≥ 19.5 MB"}
-      - {that: headers.content-length, max_drop_pct: 5, window: 21d}
+      - {that: headers.content-length, max_drop_pct: 5, window: 21d, label: "AOPWikiRDF.ttl size down ≤ 5% from the 21-day median"}
     inv_ids: [reload-staged-size]

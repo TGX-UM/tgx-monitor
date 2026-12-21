@@ -24,7 +24,7 @@ checks:
     request: {url: "https://nanolinks.rdf.bigcat-bioinformatics.org/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>SNORQL: A SPARQL Explorer for the NanoLinks Knowledge Graph</title>"}
+      - {that: body, contains: "<title>SNORQL: A SPARQL Explorer for the NanoLinks Knowledge Graph</title>", label: "page has the NanoLinks Snorql title"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [nanolinks-ui-presence]
 
@@ -36,7 +36,7 @@ checks:
     request: {url: "http://nanolinks.rdf.bigcat-bioinformatics.org/", follow: false}
     assert:
       - {that: status, eq: 301}
-      - {that: headers.location, eq: "https://nanolinks.rdf.bigcat-bioinformatics.org/"}
+      - {that: headers.location, eq: "https://nanolinks.rdf.bigcat-bioinformatics.org/", label: "redirects to https://nanolinks.rdf.bigcat-bioinformatics.org/"}
     inv_ids: [nanolinks-ui-presence]
 
   - id: nanolinks-tls
@@ -72,7 +72,7 @@ checks:
     request: {url: "https://nanolinks.rdf.bigcat-bioinformatics.org/assets/js/snorql.js"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: 'var _endpoint = "https://nanolinks.rdf.bigcat-bioinformatics.org/sparql"'}
+      - {that: body, contains: 'var _endpoint = "https://nanolinks.rdf.bigcat-bioinformatics.org/sparql"', label: "query UI points at the public /sparql endpoint"}
     inv_ids: [nanolinks-ui-wiring]
 
   - id: nanolinks-sd
@@ -85,7 +85,7 @@ checks:
       headers: {Accept: text/turtle}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "sd:Service"}
+      - {that: body, contains: "sd:Service", label: "service description declares an sd:Service"}
       - {that: body, matches: '(?s)@prefix (ns\d+):\s*<https://nanolinks\.rdf\.bigcat-bioinformatics\.org/>.*sd:endpoint\s+\1:sparql', label: "sd:endpoint is the public HTTPS URL"}
     inv_ids: [nanolinks-sd]
 
@@ -126,10 +126,10 @@ checks:
       file: q/rdf-portals-legacy/nanolinks-graphs.rq
       pivot: {key: k, value: n}
     assert:
-      - {that: by.nanolinks, eq: 6513303}
-      - {that: by.bao, eq: 111193}
-      - {that: by.enm, eq: 111193}
-      - {that: by.npo, eq: 38714}
+      - {that: by.nanolinks, eq: 6513303, label: "NanoLinks graph holds 6,513,303 triples"}
+      - {that: by.bao, eq: 111193, label: "BAO graph holds 111,193 triples"}
+      - {that: by.enm, eq: 111193, label: "eNanoMapper graph holds 111,193 triples"}
+      - {that: by.npo, eq: 38714, label: "NPO graph holds 38,714 triples"}
     inv_ids: [nanolinks-graph-shape]
 
   - id: nanolinks-materials-canary
@@ -142,12 +142,12 @@ checks:
       file: q/rdf-portals-legacy/nanolinks-materials.rq
       pivot: {key: datasetLabel, value: materialCount}
     assert:
-      - {that: count, eq: 5}
-      - {that: by.Dataset 1, eq: 41}
-      - {that: by.Dataset 2, eq: 28}
-      - {that: by.Dataset 3, eq: 170}
-      - {that: by.Dataset 4, eq: 69}
-      - {that: by.Dataset 5, eq: 238}
+      - {that: count, eq: 5, label: "answer covers all 5 datasets"}
+      - {that: by.Dataset 1, eq: 41, label: "Dataset 1 has 41 materials"}
+      - {that: by.Dataset 2, eq: 28, label: "Dataset 2 has 28 materials"}
+      - {that: by.Dataset 3, eq: 170, label: "Dataset 3 has 170 materials"}
+      - {that: by.Dataset 4, eq: 69, label: "Dataset 4 has 69 materials"}
+      - {that: by.Dataset 5, eq: 238, label: "Dataset 5 has 238 materials"}
     inv_ids: [nanolinks-canary-materials]
 
   - id: nanolinks-replicas
@@ -159,6 +159,6 @@ checks:
     purpose: Both the database and the query page must be running.
     request: {check: replicas, services: ["nanolinks_*"]}
     assert:
-      - {that: checked, eq: 2}
+      - {that: checked, eq: 2, label: "both services (Virtuoso and Snorql) found"}
       - {that: not_converged_count, eq: 0}
     inv_ids: [nanolinks-swarm-replicas]

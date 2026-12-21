@@ -34,9 +34,9 @@ checks:
       - {that: present, eq: true, label: "root status file present (host cron)"}
       - {that: gluster.available, eq: true, label: "the gluster CLI answered"}
       - {that: gluster.bricks_total, eq: 3, label: "the volume has three bricks"}
-      - {that: gluster.bricks_down, eq: 0}
+      - {that: gluster.bricks_down, eq: 0, label: "no bricks down"}
       - {that: gluster.peers_connected, eq: 2, label: "both other peers connected"}
-      - {that: units.glusterd, eq: active}
+      - {that: units.glusterd, eq: active, label: "glusterd active"}
     inv_ids: [gl-heal-pending, gl-processes-ports]
 
   - id: gluster-split-brain

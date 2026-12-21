@@ -27,7 +27,7 @@ checks:
       - {that: completed, eq: true}
       - {that: steps.0.status, eq: 200, label: "home page answers 200"}
       - {that: last.status, eq: 200}
-      - {that: last.body, contains: "Default Data"}
+      - {that: last.body, contains: "Default Data", label: "query form shows 'Default Data'"}
     inv_ids: [aopdb-presence]
 
   - id: aopdb-tls
@@ -40,7 +40,7 @@ checks:
     assert:
       - {that: verified, eq: true}
       - {that: is_traefik_default, eq: false}
-      - {that: san, has: aopdb.rdf.bigcat-bioinformatics.org}
+      - {that: san, has: aopdb.rdf.bigcat-bioinformatics.org, label: "certificate covers aopdb.rdf.bigcat-bioinformatics.org"}
       - {that: days_left, gte: 21, warn: true}
       - {that: days_left, gte: 10}
     inv_ids: [aopdb-presence]
@@ -53,7 +53,7 @@ checks:
     request: {url: "http://aopdb.rdf.bigcat-bioinformatics.org/", follow: false}
     assert:
       - {that: status, in: [301, 308]}
-      - {that: headers.location, matches: '^https://aopdb\.rdf\.bigcat-bioinformatics\.org/'}
+      - {that: headers.location, matches: '^https://aopdb\.rdf\.bigcat-bioinformatics\.org/', label: "redirects to https://aopdb.rdf.bigcat-bioinformatics.org/"}
     inv_ids: [aopdb-presence]
 
   - id: aopdb-triple-count
@@ -77,6 +77,6 @@ checks:
       file: q/aopwiki/aopdb-class-canary.rq
       pivot: {key: t, value: n}
     assert:
-      - {that: by.KeyEvent, eq: 157}
+      - {that: by.KeyEvent, eq: 157, label: "157 Key Events"}
       - {that: by.MI_1047, eq: 763446, label: "protein interactions (MI_1047) == 763,446"}
     inv_ids: [aopdb-class-canary]

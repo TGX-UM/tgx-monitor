@@ -1,3 +1,10 @@
 # aopwiki area: problems we know about. They show on the page but do not alert until `until`.
-# None open since 2026-11-12: aopwiki-snorql_virtuoso now restarts on any exit (AOP-Wiki-Snorql-UI#19).
-[]
+- target: aopwiki-sparql
+  check: aopwiki-graph-sizes
+  reason: >-
+    Planned drop. Release 2026.12.20 writes cross-references as SKOS tiers instead of owl:sameAs
+    (AOPWikiRDF#170) and keeps only reviewed UniProt entries, so the data graph goes from 509,530 to
+    about 457,000 triples (-10%), past the 5% drop guard over 7 days. The other assertions of this
+    check still hold. The date covers a reload up to the scheduled one of 2026-12-27 plus the 7-day window.
+  owner: marvinm2
+  until: "2027-01-04"

@@ -55,7 +55,7 @@ checks:
       left: {http_regex: {url: "https://rdap.publicinterestregistry.org/rdap/domain/enanomapper.org", re: '"eventAction":\s*"expiration",\s*"eventDate":\s*"([^"]+)"'}, on_error: unknown}
       right: {const: "registration"}
     assert:
-      - {that: left_age_days, lt: -60}
+      - {that: left_days_left, gt: 60, label: "days left on the registration > 60"}
     inv_ids: [strato1-domains-expiry]
 
   - id: dbnp-org-expiry
@@ -68,7 +68,7 @@ checks:
       left: {http_regex: {url: "https://rdap.publicinterestregistry.org/rdap/domain/dbnp.org", re: '"eventAction":\s*"expiration",\s*"eventDate":\s*"([^"]+)"'}, on_error: unknown}
       right: {const: "registration"}
     assert:
-      - {that: left_age_days, lt: -60}
+      - {that: left_days_left, gt: 60, label: "days left on the registration > 60"}
     inv_ids: [strato1-domains-expiry]
 
   - id: wikipathways-com-expiry
@@ -81,5 +81,5 @@ checks:
       left: {http_regex: {url: "https://rdap.verisign.com/com/v1/domain/wikipathways.com", re: '"eventAction":\s*"expiration",\s*"eventDate":\s*"([^"]+)"'}, on_error: unknown}
       right: {const: "registration"}
     assert:
-      - {that: left_age_days, lt: -60}
+      - {that: left_days_left, gt: 60, label: "days left on the registration > 60"}
     inv_ids: [strato1-domains-expiry]

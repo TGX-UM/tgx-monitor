@@ -114,6 +114,6 @@ checks:
     assert:
       - {that: missing_live_count, eq: 0, warn: true, label: "every documented service runs"}
       - {that: missing_in_docs_count, eq: 0, warn: true, label: "every running service is documented"}
-      - {that: image_mismatch_count, eq: 0, warn: true}
+      - {that: image_mismatch_count, eq: 0, warn: true, label: "running images match the service registry"}
       - {that: unknown_owner_count, eq: 0, warn: true, label: "every tgx.service.owner label names a handle in owners.yaml"}
     inv_ids: [svc-owner-label]

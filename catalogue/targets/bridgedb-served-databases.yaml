@@ -25,8 +25,8 @@ checks:
       right: {http_list: {url: "https://data.bridgedb.org/gene.json", re: '"species"\s*:\s*"(?!Fusarium graminearum")([^"]+)"[^}]*"WS"', pick: all}}
     assert:
       - {that: equal, eq: true, label: "served organisms == WS-tested catalogue species"}
-      - {that: left, len_gte: 33}
-      - {that: left, has: Homo sapiens}
+      - {that: left, len_gte: 33, label: "≥ 33 organisms served"}
+      - {that: left, has: Homo sapiens, label: "Homo sapiens is served"}
     inv_ids: [bridgedb-served-contents-vs-catalogue]
   - id: bridgedb-db-build-dates
     kind: roundtrip
@@ -116,12 +116,12 @@ checks:
       - {that: body, matches: '(?s)(?:DATASOURCENAME.*?){8}', label: "≥ 8 database blocks"}
       - {that: body, matches: "^DATASOURCENAME\tEnsembl\nBUILDDATE\t\\d{8}\nSERIES\tHomo sapiens genes and proteins$", label: "Ensembl human genes"}
       - {that: body, matches: "^DATASOURCENAME\tWikidata\nBUILDDATE\t\\d{8}\nSERIES\tHomo sapiens genes and proteins$", label: "Wikidata human genes"}
-      - {that: body, matches: "^SERIES\thumancorona$"}
-      - {that: body, matches: "^SERIES\tComplexes$"}
-      - {that: body, matches: "^SERIES\tstandard-interaction$"}
+      - {that: body, matches: "^SERIES\thumancorona$", label: "human corona database loaded"}
+      - {that: body, matches: "^SERIES\tComplexes$", label: "complexes database loaded"}
+      - {that: body, matches: "^SERIES\tstandard-interaction$", label: "interactions database loaded"}
       - {that: body, matches: "^DATASOURCENAME\tHMDB-CHEBI-WIKIDATA$", label: "metabolites"}
-      - {that: body, matches: "^SERIES\tpathways$"}
-      - {that: body, matches: "^SERIES\tpublications$"}
+      - {that: body, matches: "^SERIES\tpathways$", label: "pathways database loaded"}
+      - {that: body, matches: "^SERIES\tpublications$", label: "publications database loaded"}
       - {that: body, matches: "^DATASOURCEVERSION\t111$", warn: true, label: "Ensembl 111 still served (re-baseline when 115 is promoted)"}
     inv_ids: [bridgedb-served-human-properties]
   - id: bridgedb-db-metabolite-freshness
@@ -140,7 +140,7 @@ checks:
           capture: {published: {regex: 'Metabolite BridgeDb ID Mapping Database \((\d{8})\)'}}
     assert:
       - {that: captures.served, eq_path: captures.published, label: "served metabolite build == newest figshare release"}
-      - {that: captures.served, max_age: {warn: 365d}}
+      - {that: captures.served, max_age: {warn: 365d}, label: "served metabolite build < 365 days old"}
     inv_ids: [bridgedb-served-metabolite-freshness]
   - id: bridgedb-db-gene-freshness
     kind: compare

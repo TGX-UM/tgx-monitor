@@ -20,9 +20,12 @@ and their texts say only the ``public_summary``.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
+from urllib.parse import quote
 
 from ..catalogue import Check, Owners, Target
+from ..redact import redact_text
 
 SEVERITY = {"high": "critical", "medium": "warning", "low": "info"}  # muted -> None
 RANK = {"info": 0, "warning": 1, "critical": 2}
@@ -145,15 +148,72 @@ def stamp(ts: dt.datetime) -> str:
     return ts.astimezone(dt.UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def check_lines(checks: list[tuple[str, Check]]) -> list[str]:
-    """One line per failing check, vantage points folded together."""
-    by: dict[str, tuple[Check, list[str]]] = {}
+def check_lines(checks: list[tuple[str, Check]], found: dict[str, str] | None = None,
+                base: str = "") -> list[str]:
+    """One line per failing check, vantage points folded together.
+
+    With ``found`` (probe id -> the summary of its last result) each line also says what
+    the check found, and with ``base`` (the private UI) it links the check's page with
+    every assertion, expected against found (#56: an issue said which check failed but
+    not why)."""
+    by: dict[str, tuple[Check, list[str], list[str]]] = {}
     for pid, c in checks:
         via = pid.split("@", 1)[1] if "@" in pid else c.via[0]
-        by.setdefault(c.id, (c, []))[1].append(via)
-    return [f"{c.describe or c.id} (via {', '.join(sorted(vias))})"
-            + (f" Purpose: {c.purpose}" if c.purpose else "")
-            for c, vias in by.values()]
+        entry = by.setdefault(c.id, (c, [], []))
+        entry[1].append(via)
+        entry[2].append(pid)
+    out = []
+    for c, vias, pids in by.values():
+        line = f"{c.describe or c.id} (via {', '.join(sorted(vias))})"
+        seen = next((found[p] for p in sorted(pids) if (found or {}).get(p)), "")
+        if seen:
+            line += f" Found: `{_code(seen)}`"
+        if base:
+            line += f" [check details]({base}/check/{quote(sorted(pids)[0], safe='')})"
+        if c.purpose:
+            line += f" Purpose: {c.purpose}"
+        out.append(line)
+    return out
+
+
+def issue_title(t: Target, checks: list[tuple[str, Check]], found: dict[str, str] | None,
+                cap: int = 120) -> str:
+    """'<target name>: <what the first failing check found>', plus how many more checks
+    fail. The old '[target-id] check-id failing' or '[target-id] 2 checks failing' named
+    no problem, and kept the first check's id while others failed instead (#36)."""
+    ids: list[str] = []
+    first = ""
+    for pid, c in checks:
+        if c.id not in ids:
+            ids.append(c.id)
+        seen = (found or {}).get(pid, "")
+        if seen and not first:
+            first = _problem(seen)
+            ids.remove(c.id)
+            ids.insert(0, c.id)
+    if not ids:
+        return f"{t.name}: failing"
+    more = f" +{len(ids) - 1} more" if len(ids) > 1 else ""
+    what = first or f"{ids[0]} failing"
+    room = cap - len(t.name) - 2 - len(more)
+    if len(what) > room:
+        what = what[: max(room - 1, 10)] + "\u2026"
+    return f"{t.name}: {what}{more}"
+
+
+def _problem(summary: str) -> str:
+    """The first failed assertion of a result summary ('label: found x; ...') as
+    'label (found x)'."""
+    part = " ".join(redact_text(summary).replace("\u23ce", " ").split()).split("; ")[0]
+    m = re.match(r"(.+?): found (.+)$", part)
+    return f"{m[1]} (found {m[2]})" if m else part
+
+
+def _code(text: str, cap: int = 240) -> str:
+    """A result summary as one short line for a Markdown code span (no mentions are
+    made inside one)."""
+    t = " ".join(redact_text(text).replace("\u23ce", " ").replace("`", "'").split())
+    return t if len(t) <= cap else t[: cap - 1] + "\u2026"
 
 
 def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
@@ -163,8 +223,10 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
     t: Target = ctx["target"]
     sev, private = ctx["severity"], ctx["private"]
     since, now = ctx["since"], ctx["now"]
+    base = ctx["private_url"].rstrip("/")
     what = [] if private else check_lines(ctx["checks"])
-    link = f"{ctx['private_url'].rstrip('/')}/incidents/{ctx['key']}"
+    found = [] if private else check_lines(ctx["checks"], ctx.get("found"), base)
+    link = f"{base}/incidents/{quote(ctx['key'], safe='')}"
     summary = t.public_summary or t.name
     word = {"open": "failing", "close": "recovered", "reminder": "still failing",
             "escalate": "unacknowledged", "update": "more checks failing",
@@ -183,7 +245,7 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
 
     body = [f"**{t.name}** ({sev}) has been failing since {stamp(since)}.", "", summary]
     if what:
-        body += ["", "Failing checks:"] + [f"- {w}" for w in what]
+        body += ["", "Failing checks:"] + [f"- {w}" for w in found]
     if ctx.get("blocked_names") and not private:
         body += ["", "Also affected (their alerts are held back): "
                  + ", ".join(ctx["blocked_names"])]
@@ -208,14 +270,13 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
     # github
     mentions = " ".join(f"@{h}" for h in ctx["recipients"])
     marker = f"<!-- tgxmon:incident={ctx['key']} -->"
-    ids = sorted({c.id for _, c in ctx["checks"]})
-    title = f"[{t.id}] " + (f"{ids[0]} failing" if len(ids) == 1
-                            else f"{len(ids)} checks failing" if ids else "failing")
+    title = issue_title(t, ctx["checks"], ctx.get("found"))
     out: dict[str, Any] = {"line": line, "key": ctx["key"]}
     if event == "open":
         full = "\n".join(body + ([f"\ncc {mentions}"] if mentions else []) + ["", marker])
         if ctx.get("issue_number"):
-            out.update(action="reopen", comment=f"Failing again since {stamp(since)}."
+            out.update(action="reopen", title=title,
+                       comment=f"Failing again since {stamp(since)}."
                        + (f"\n\ncc {mentions}" if mentions else ""))
         else:
             out.update(action="open", title=title, body=full,
@@ -225,7 +286,7 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
         "reminder": f"Still failing after {duration(ctx['opened_at'], now)}.",
         "escalate": f"Open and unacknowledged for {duration(ctx['opened_at'], now)}; "
                     "escalating.",
-        "update": "Now failing:\n" + "\n".join(f"- {w}" for w in what),
+        "update": "Now failing:\n" + "\n".join(f"- {w}" for w in found),
         "close": f"Recovered at {stamp(now)} after {duration(ctx['opened_at'], now)}.",
         "retired": f"No longer monitored as of {stamp(now)} (removed from the catalogue); "
                    "closing without a recovery.",
@@ -234,6 +295,8 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
         comment += f"\n\ncc {mentions}"
     out.update(action="close" if event in ("close", "retired") else "comment",
                comment=comment)
+    if event in ("update", "reminder", "escalate") and ctx["checks"]:
+        out["title"] = title  # follow what fails now, not what failed first
     return out
 
 

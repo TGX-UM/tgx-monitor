@@ -24,7 +24,7 @@ checks:
       ignore: [toxtempass_minio_init]
     assert:
       - {that: not_converged_count, eq: 0}
-      - {that: checked, gte: 18}
+      - {that: checked, gte: 18, label: "≥ 18 tool services found"}
     inv_ids: [swarm-replicas]
 
   - id: tools-crash-loops
@@ -56,6 +56,6 @@ checks:
       services: [aopsuite, qsprpred, cdkdepict, cplogd, sombie, flame, mct8-docking, oppbk,
                  xploreaop, robot, llemy, arrayanalysis, "toxtempass_*", "biodatafuse_*"]
     assert:
-      - {that: local_only_services, eq: [biodatafuse_biodatafuse-backend, biodatafuse_biodatafuse-vue, robot, xploreaop]}
-      - {that: missing_count, eq: 0}
+      - {that: local_only_services, eq: [biodatafuse_biodatafuse-backend, biodatafuse_biodatafuse-vue, robot, xploreaop], label: "only biodatafuse (2), robot, xploreaop use local images"}
+      - {that: missing_count, eq: 0, label: "every tool image present on at least one node"}
     inv_ids: [local-only-images]

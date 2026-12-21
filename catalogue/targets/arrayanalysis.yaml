@@ -18,8 +18,8 @@ checks:
     request: {url: "https://arrayanalysis.vhp4safety.nl/"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: "<title>ArrayAnalysis"}
-      - {that: size, gt: 100000}
+      - {that: body, contains: "<title>ArrayAnalysis", label: "page has the ArrayAnalysis title"}
+      - {that: size, gt: 100000, label: "page > 100 KB"}
       - {that: latency_ms, lt: 5000, warn: true}
     inv_ids: [arrayanalysis-root]
 
@@ -30,10 +30,10 @@ checks:
     purpose: The app only works if this live connection opens; without it the page loads but does nothing.
     request: {url: "https://arrayanalysis.vhp4safety.nl/"}
     assert:
-      - {that: page_has_shiny, eq: true}
-      - {that: websocket, eq: true}
-      - {that: ws_open, eq: true}
-      - {that: ws_ms, lt: 10000, warn: true}
+      - {that: page_has_shiny, eq: true, label: "page is a Shiny app"}
+      - {that: websocket, eq: true, label: "Shiny server offers websockets"}
+      - {that: ws_open, eq: true, label: "a websocket session opens"}
+      - {that: ws_ms, lt: 10000, warn: true, label: "websocket session opens in under 10 s"}
     inv_ids: [arrayanalysis-sockjs]
 
   - id: arrayanalysis-browser
@@ -44,9 +44,9 @@ checks:
     purpose: Opens the app in a real browser, the way a user does, to catch problems a simple page load misses.
     request: {url: "https://raw.githubusercontent.com/TGX-UM/tgx-monitor/history/browser/latest.json", page: arrayanalysis}
     assert:
-      - {that: page_found, eq: true}
-      - {that: age_h, lt: 26}
-      - {that: page.ok, eq: true}
+      - {that: page_found, eq: true, label: "browser run includes the ArrayAnalysis page"}
+      - {that: age_h, lt: 26, label: "browser run under 26 h old"}
+      - {that: page.ok, eq: true, label: "app connects and binds without errors"}
     inv_ids: [arrayanalysis-session]
 
   - id: arrayanalysis-version

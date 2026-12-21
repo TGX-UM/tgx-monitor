@@ -28,7 +28,7 @@ checks:
         newest: {http_list: {url: "https://data.wikipathways.org/", re: 'href="(\d{8})/?"', pick: newest}}
     assert:
       - {that: equal, eq: true, label: "current/ has as many files as the newest dated folder"}
-      - {that: newest_date, max_age: {warn: 31.5d, crit: 33d}}
+      - {that: newest_date, max_age: {warn: 31.5d, crit: 33d}, label: "newest release folder ≤ 31.5 days old (crit 33)"}
     inv_ids: [wp-release-folder-present]
 
   - id: wp-release-rdf-listed
@@ -48,7 +48,7 @@ checks:
       - {that: left, eq_path: right, label: "rdf-gpml listed for the newest release (the reload's date source)"}
       - {that: left, eq_path: wp, label: "rdf-wp listed for the newest release"}
       - {that: left, eq_path: authors, label: "rdf-authors listed for the newest release"}
-      - {that: void, eq: wikipathways-rdf-void.ttl}
+      - {that: void, eq: wikipathways-rdf-void.ttl, label: "wikipathways-rdf-void.ttl listed in current/rdf/"}
     inv_ids: [wp-release-rdf-complete]
 
   - id: wp-release-rdf-files
@@ -107,8 +107,8 @@ checks:
       - {that: captures.svg, gte: 41, label: "SVG files ≥ 41"}
       - {that: last.status, eq: 200}
       - {that: last.lines, gte: 940, label: "human gene sets ≥ 940 (991 in 20261110)"}
-      - {that: last.first_line, matches: '%WikiPathways_\d{8}%WP\d+%Homo sapiens\t'}
-      - {that: last.size, gte: 300000}
+      - {that: last.first_line, matches: '%WikiPathways_\d{8}%WP\d+%Homo sapiens\t', label: "human GMT starts with a well-formed gene set line"}
+      - {that: last.size, gte: 300000, label: "human GMT ≥ 300 KB"}
     inv_ids: [wp-release-file-shape]
 
   - id: wp-release-zenodo
@@ -134,8 +134,8 @@ checks:
     purpose: GitHub switches off quiet workflows after 60 days, which would silently stop the releases.
     request: {repo: wikipathways/wikipathways-data-release}
     assert:
-      - {that: inactive, len_eq: 0}
-      - {that: disabled, len_eq: 0}
+      - {that: inactive, len_eq: 0, label: "no workflow disabled for inactivity"}
+      - {that: disabled, len_eq: 0, label: "no workflow disabled at all"}
     inv_ids: [wp-release-workflows]
 
   - id: wp-release-collection-run

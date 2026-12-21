@@ -23,9 +23,9 @@ checks:
     request: {url: "https://sparql.wikipathways.org/", headers: {Accept: text/html}}
     assert:
       - {that: status, eq: 200}
-      - {that: headers.content-type, contains: text/html}
-      - {that: body, contains: "<title>WikiPathways SNORQL</title>"}
-      - {that: body, contains: "assets/js/config.js"}
+      - {that: headers.content-type, contains: text/html, label: "served as text/html"}
+      - {that: body, contains: "<title>WikiPathways SNORQL</title>", label: "page title is 'WikiPathways SNORQL'"}
+      - {that: body, contains: "assets/js/config.js", label: "page loads assets/js/config.js"}
     inv_ids: [snorql-page]
 
   - id: snorql-config
@@ -36,9 +36,9 @@ checks:
     request: {url: "https://sparql.wikipathways.org/assets/js/config.js"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: 'endpoint: "https://sparql.wikipathways.org/sparql/"'}
-      - {that: body, contains: 'examplesRepo: "https://github.com/wikipathways/SPARQLQueries"'}
-      - {that: body, contains: 'examplesBranch: "master"'}
+      - {that: body, contains: 'endpoint: "https://sparql.wikipathways.org/sparql/"', label: "endpoint is https://sparql.wikipathways.org/sparql/"}
+      - {that: body, contains: 'examplesRepo: "https://github.com/wikipathways/SPARQLQueries"', label: "examples repo is wikipathways/SPARQLQueries"}
+      - {that: body, contains: 'examplesBranch: "master"', label: "examples branch is master"}
       - {that: body, contains: 'examplesFormat: "index"', label: "examples come from the published index (since UI 1.4.0)"}
     inv_ids: [snorql-config]
 
@@ -50,8 +50,8 @@ checks:
     request: {url: "https://raw.githubusercontent.com/wikipathways/SPARQLQueries/examples-index/index.json"}
     assert:
       - {that: status, eq: 200}
-      - {that: body, contains: '"id": "WPQ036"'}
-      - {that: body, contains: '"name": "pathwayId"'}
+      - {that: body, contains: '"id": "WPQ036"', label: "example index lists WPQ036"}
+      - {that: body, contains: '"name": "pathwayId"', label: "example index has the pathwayId parameter"}
     inv_ids: [snorql-examples-source]
 
   - id: snorql-image
@@ -63,7 +63,7 @@ checks:
     request: {image: "ghcr.io/wikipathways/snorql-ui:1.8.0"}
     assert:
       - {that: reachable, eq: true}
-      - {that: digest, exists: true}
+      - {that: digest, exists: true, label: "image digest resolves in the registry"}
       - {that: missing_on_nodes, len_eq: 0, warn: true, label: "already on every node (public image: a node without it pulls it)"}
     inv_ids: [snorql-image-drift]
 
@@ -76,6 +76,6 @@ checks:
     purpose: Tells us when the editor changed without a deliberate update.
     request: {services: [wikipathways_wikipathways-snorql]}
     assert:
-      - {that: changed_count, eq: 0, warn: true}
-      - {that: redeployed, len_eq: 0, warn: true}
+      - {that: changed_count, eq: 0, warn: true, label: "image unchanged since deploy"}
+      - {that: redeployed, len_eq: 0, warn: true, label: "not redeployed with another image"}
     inv_ids: [snorql-image-drift]

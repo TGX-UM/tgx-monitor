@@ -34,12 +34,12 @@ checks:
     purpose: A full disk stops databases and uploads on tgx1 from writing anything.
     request: {signal: disk}
     assert:
-      - {that: disk.rootfs.used_pct, lt: 80, warn: true}
-      - {that: disk.rootfs.used_pct, lt: 90}
-      - {that: disk.brick.used_pct, lt: 80, warn: true}
-      - {that: disk.brick.used_pct, lt: 90}
-      - {that: disk.rootfs.inodes_used_pct, lt: 80}
-      - {that: disk.brick.inodes_used_pct, lt: 80}
+      - {that: disk.rootfs.used_pct, lt: 80, warn: true, label: "root filesystem under 80% full"}
+      - {that: disk.rootfs.used_pct, lt: 90, label: "root filesystem under 90% full"}
+      - {that: disk.brick.used_pct, lt: 80, warn: true, label: "Gluster brick under 80% full"}
+      - {that: disk.brick.used_pct, lt: 90, label: "Gluster brick under 90% full"}
+      - {that: disk.rootfs.inodes_used_pct, lt: 80, label: "root filesystem inodes under 80% used"}
+      - {that: disk.brick.inodes_used_pct, lt: 80, label: "Gluster brick inodes under 80% used"}
     inv_ids: [host-disk, gl-usage]
 
   - id: node-tgx1-memory
@@ -50,9 +50,9 @@ checks:
     purpose: When memory runs out, the server kills services to survive, which looks like random outages.
     request: {signal: memory}
     assert:
-      - {that: mem.available_gb, gte: 4}
-      - {that: mem.swap_free_pct, gte: 25, warn: true}
-      - {that: mem.swap_free_pct, gte: 10}
+      - {that: mem.available_gb, gte: 4, label: "≥ 4 GB memory available"}
+      - {that: mem.swap_free_pct, gte: 25, warn: true, label: "≥ 25% swap free"}
+      - {that: mem.swap_free_pct, gte: 10, label: "≥ 10% swap free"}
     inv_ids: [host-memory-swap]
 
   - id: node-tgx1-load
@@ -63,8 +63,8 @@ checks:
     purpose: A server that is overloaded makes every service on it slow.
     request: {signal: load}
     assert:
-      - {that: load.per_cpu15, lt: 1.5, warn: true}
-      - {that: load.per_cpu15, lt: 3}
+      - {that: load.per_cpu15, lt: 1.5, warn: true, label: "15-min load per CPU under 1.5"}
+      - {that: load.per_cpu15, lt: 3, label: "15-min load per CPU under 3"}
     inv_ids: [host-load]
 
   - id: node-tgx1-boot
@@ -87,11 +87,11 @@ checks:
     request: {signal: root_status}
     assert:
       - {that: present, eq: true, label: "the root cron writes its status file"}
-      - {that: age_h, lt: 0.25}
-      - {that: dockerd, eq: active}
+      - {that: age_h, lt: 0.25, label: "status file under 0.25 h old"}
+      - {that: dockerd, eq: active, label: "Docker daemon active"}
       - {that: systemd.responsive, eq: true, label: "systemd answers (it hung on 2026-11-02)"}
-      - {that: ntp.synchronized, eq: true}
-      - {that: md_degraded, len_eq: 0}
+      - {that: ntp.synchronized, eq: true, label: "clock synchronised (NTP)"}
+      - {that: md_degraded, len_eq: 0, label: "no degraded md array"}
       - {that: reboot_required, eq: false, warn: true, label: "no kernel reboot pending"}
-      - {that: errors, len_eq: 0, warn: true}
+      - {that: errors, len_eq: 0, warn: true, label: "root status script reports no errors"}
     inv_ids: [host-ntp, host-reboot-required]
