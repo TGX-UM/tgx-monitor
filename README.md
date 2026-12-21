@@ -71,7 +71,9 @@ flowchart LR
 This repository holds the generic code only. The deployment (the catalogue of targets
 and checks, the stack file, the design notes and runbooks) lives in a private
 repository. Its catalogue is mounted read-only at `/app/catalogue` (`TGXMON_CATALOGUE`),
-and the node mapping comes from `TGXMON_NODES` (`name=address,...`). The image contains
+and the node mapping comes from `TGXMON_NODES` (`name=address,...`), with
+`TGXMON_MANAGER_NODES` and `TGXMON_BRICK_NODES` naming the swarm managers and Gluster brick
+nodes among them (comma-separated, default all). The image contains
 no catalogue.
 
 ## Adding a check

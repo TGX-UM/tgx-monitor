@@ -48,7 +48,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from ..catalogue import Check
-from ..http import AGENT_VIAS, NODE_VIAS, NODES, Fetched
+from ..http import AGENT_VIAS, MANAGER_NODES, NODE_VIAS, NODES, Fetched
 from ..model import Call, Observation, iso
 from ..redact import redact_text
 from .base import Context, Kind, github_read_token, register
@@ -446,12 +446,13 @@ class RegistryKind(Kind):
     @staticmethod
     async def _nodes(ctx: Context, registry: str, repo: str, ref: str, digest: str | None,
                      calls: list[Call]) -> dict[str, Any]:
-        """Which nodes hold the image locally, through ``DockerAPI.images(node)``."""
+        """Which manager nodes hold the image locally, through ``DockerAPI.images(node)``.
+        Workers are left out: they pull an image only when one of their few tasks needs it."""
         if ctx.docker is None or ref.startswith("sha256:"):
             return {}
         want = local_names(registry, repo, ref)
         present, missing, unknown, match = [], [], [], {}
-        for node in NODES:
+        for node in MANAGER_NODES:
             try:
                 images = await ctx.docker.images(node, calls)
             except Exception:  # noqa: BLE001 - DockerError, or that node's proxy is gone

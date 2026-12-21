@@ -27,9 +27,11 @@ Every blocking read runs in a thread with a timeout, and a read that is still st
 
 Environment::
 
-    TGXMON_NODE            node hostname ({{.Node.Hostname}}), mapped to tgx1/tgx2/tgx3
+    TGXMON_NODE            node hostname ({{.Node.Hostname}}), mapped to a node alias
     TGXMON_NODES           node aliases and addresses: "tgx1=192.0.2.1,tgx2=192.0.2.2"
     TGXMON_NODE_ALIASES    hostname to alias, e.g. "host-a=tgx1,host-b=tgx2"
+    TGXMON_MANAGER_NODES   swarm managers among them (default all): raft port and Traefik
+    TGXMON_BRICK_NODES     Gluster brick nodes among them (default all): glusterd
     TGXMON_AGENT_PATHS     statvfs targets: "rootfs=/hostfs/rootfs-probe,..."
     TGXMON_AGENT_HIDRIVE   backup dirs to list: "name=/hostfs/hidrive/docker/x,..."
     TGXMON_AGENT_STATUS    root status file (default /hostfs/root-status/{host}.json)
@@ -59,7 +61,7 @@ from typing import Any
 import httpx
 
 from .docker import NODE_ALIASES
-from .http import NODES, USER_AGENT
+from .http import BRICK_NODES, MANAGER_NODES, NODES, USER_AGENT
 from .model import iso
 from .secrets import read_secret_json
 
@@ -102,7 +104,7 @@ def parse_pairs(text: str | None) -> dict[str, str]:
 
 
 def node_alias(hostname: str, aliases: dict[str, str] | None = None) -> str:
-    """Map a swarm node hostname (``host-a.example.net``) to tgx1/tgx2/tgx3."""
+    """Map a swarm node hostname (``host-a.example.net``) to its alias (tgx1, tgx2, ...)."""
     short = hostname.strip().split(".")[0]
     if short in NODES:
         return short
@@ -112,6 +114,14 @@ def node_alias(hostname: str, aliases: dict[str, str] | None = None) -> str:
 def peers_of(node: str) -> list[str]:
     """The other nodes, in ``NODES`` order; none for a node that has no alias."""
     return [n for n in NODES if n != node] if node in NODES else []
+
+
+def peer_ports(peer: str) -> tuple[int, ...]:
+    """The ports ``peer`` should answer on: gossip everywhere, the raft port and Traefik on
+    managers, glusterd on brick nodes. A worker with only a Gluster client has 7946."""
+    return tuple(p for p in PEER_PORTS
+                 if p == 7946 or (p in (2377, 443) and peer in MANAGER_NODES)
+                 or (p == 24007 and peer in BRICK_NODES))
 
 
 # ---------------------------------------------------------------------- parsers (pure)
@@ -446,24 +456,27 @@ class Agent:
         return out
 
     async def _peer(self) -> dict[str, Any]:
-        """Every port on every other node. ``ports.<port>.ok`` is true only when that port
-        answers on all of them (``failed_on`` names the ones where it does not); per-node
-        detail is under ``nodes``; ``failed`` lists ``<node>:<port>``."""
+        """Every other node, on the ports it should answer (:func:`peer_ports`).
+        ``ports.<port>.ok`` is true only when that port answers on every peer that should
+        have it (``failed_on`` names the ones where it does not); per-node detail is under
+        ``nodes``; ``failed`` lists ``<node>:<port>``."""
         peers = peers_of(self.cfg.node)
         if not peers:
             return {"peers": [], "error": f"no peers known for {self.cfg.node}"}
 
         async def one(peer: str) -> dict[str, Any]:
-            res = await asyncio.gather(*(tcp_probe(NODES[peer], p) for p in PEER_PORTS))
-            return {str(p): r for p, r in zip(PEER_PORTS, res, strict=True)}
+            want = peer_ports(peer)
+            res = await asyncio.gather(*(tcp_probe(NODES[peer], p) for p in want))
+            return {str(p): r for p, r in zip(want, res, strict=True)}
 
         by_node = dict(zip(peers, await asyncio.gather(*(one(p) for p in peers)), strict=True))
         ports = {}
-        for p in PEER_PORTS:
-            bad = [n for n in peers if not by_node[n][str(p)]["ok"]]
-            ports[str(p)] = {"ok": not bad, "failed_on": bad}
-        failed = [f"{n}:{p}" for n in peers for p in map(str, PEER_PORTS)
-                  if not by_node[n][p]["ok"]]
+        for p in map(str, PEER_PORTS):
+            expect = [n for n in peers if p in by_node[n]]
+            if expect:
+                bad = [n for n in expect if not by_node[n][p]["ok"]]
+                ports[p] = {"ok": not bad, "failed_on": bad}
+        failed = [f"{n}:{p}" for n in peers for p, r in by_node[n].items() if not r["ok"]]
         return {"peers": peers,
                 "nodes": {n: {"ip": NODES[n], "ports": by_node[n],
                               "all_ok": all(r["ok"] for r in by_node[n].values())}

@@ -13,10 +13,14 @@ import os
 import pytest
 
 REAL_NODES = os.environ.get("TGXMON_NODES", "")
-DOC_NODES = "tgx1=192.0.2.1,tgx2=198.51.100.2,tgx3=203.0.113.3"
+# Three managers with a Gluster brick and one worker with only a Gluster client.
+DOC_NODES = "tgx1=192.0.2.1,tgx2=198.51.100.2,tgx3=203.0.113.3,tgx4=192.0.2.4"
 DOC_ALIASES = "h1111111=tgx1,h2222222=tgx2,h3333333=tgx3,h4444444=tgx4"
+DOC_MANAGERS = DOC_BRICKS = "tgx1,tgx2,tgx3"
 os.environ["TGXMON_NODES"] = DOC_NODES
 os.environ["TGXMON_NODE_ALIASES"] = DOC_ALIASES
+os.environ["TGXMON_MANAGER_NODES"] = DOC_MANAGERS
+os.environ["TGXMON_BRICK_NODES"] = DOC_BRICKS
 
 from tgx_monitor import http  # noqa: E402
 
