@@ -29,18 +29,17 @@ ran. A down target must say *why* it is red, and must reach the person who owns 
 It is not a metrics stack. There is no Prometheus and no time-series database: one
 SQLite file holds results, baselines and incidents. It does not fix anything and never
 writes to a monitored service: every check is a read (GET/HEAD, read-only SPARQL, a
-GET-only Docker API proxy). And it is not a replacement for reading the cluster
-documentation in `/mnt/gluster/documentation/`, which stays authoritative.
+GET-only Docker API proxy). And it is not a replacement for the cluster documentation, which stays authoritative.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  subgraph swarm["Docker Swarm (tgx1, tgx2)"]
+  subgraph swarm["Docker Swarm"]
     core["core<br/>scheduler · checks · SQLite<br/>alerts · outbox · private UI"]
     public["public<br/>static status page"]
-    agent["agent x2<br/>RAID · disk · peer"]
-    proxy["docker-proxy x2<br/>GET-only API"]
+    agent["agent per node<br/>RAID · disk · peer"]
+    proxy["docker-proxy per node<br/>GET-only API"]
   end
   cat[("catalogue/*.yaml")] --> core
   core -- snapshot --> public
@@ -62,14 +61,22 @@ flowchart LR
 3. **Alerts go to the owner.** Three failures in a row (two passes to recover) open one
    incident per target. Children of a failing dependency stay quiet. Maintenance
    windows record but do not send. A GitHub issue mentions the owners; e-mail and Slack
-   follow the severity table in [docs/DESIGN.md](docs/DESIGN.md#5-alert-policy).
-4. **The monitor is watched from outside.** Agents on both nodes, healthchecks.io
+   follow the severity table in the alert policy in the private config repository.
+4. **The monitor is watched from outside.** Agents on every node, healthchecks.io
    dead-man switches and a GitHub Actions probe keep alerting when core, its node or
    the whole edge is gone.
 
+## Deployment and configuration
+
+This repository holds the generic code only. The deployment (the catalogue of targets
+and checks, the stack file, the design notes and runbooks) lives in a private
+repository. Its catalogue is mounted read-only at `/app/catalogue` (`TGXMON_CATALOGUE`),
+and the node mapping comes from `TGXMON_NODES` (`name=address,...`). The image contains
+no catalogue.
+
 ## Adding a check
 
-Add or edit a file under `catalogue/targets/`. The smallest useful check:
+In the catalogue, add or edit a file under `targets/`. The smallest useful check:
 
 ```yaml
 id: qaop
@@ -99,21 +106,19 @@ tgx-monitor doctor                       # schema, owners, dependencies, leaks: 
 tgx-monitor check --once --only qaop -v  # run it live once and see each assertion
 ```
 
-Open a pull request; CI runs `doctor`, the offline tests and the leak scans. The
-catalogue is **public**: no e-mail addresses, host paths or IP addresses other than the
-two node addresses. Owners are GitHub handles from `catalogue/owners.yaml`; their
-e-mail addresses live in a Docker secret. The assertion grammar is documented at the top
+Owners are GitHub handles from the catalogue's `owners.yaml`; their e-mail addresses
+live in a Docker secret. The assertion grammar is documented at the top
 of [`src/tgx_monitor/assertions.py`](src/tgx_monitor/assertions.py) and each kind's
 request keys at the top of its module in [`src/tgx_monitor/kinds/`](src/tgx_monitor/kinds/).
 
-Pages that only a browser can judge go in [`catalogue/browser.yaml`](catalogue/browser.yaml);
+Pages that only a browser can judge go in [`scripts/browser.yaml`](scripts/browser.yaml) (public URLs only);
 they are rendered in GitHub Actions, never on the cluster.
 
 ## Development
 
 ```bash
 make install    # .venv with the hashed lock, the package and the dev tools
-make check      # doctor, ruff, pytest
+make check      # ruff, pytest (catalogue tests need TGXMON_TEST_CATALOGUE)
 make offline    # the test suite with no network and no secrets
 make serve-dev  # core against ./data, sending nothing
 ```
@@ -123,10 +128,9 @@ Tests run offline from recorded fixtures (`TGXMON_HTTP_MODE=replay`); tests mark
 
 ## Documents
 
-- [docs/DESIGN.md](docs/DESIGN.md): architecture, check kinds, alert policy, storage, security
-- [DEPLOY.md](DEPLOY.md): first deploy on the swarm, secrets, shadow mode, enabling alerts, rollback
-- [RUNBOOK.md](RUNBOOK.md): what each alert means and what to do; silences, drills, owners
-- Cluster documentation: `services/tgx-monitor.md` in `/mnt/gluster/documentation/`
+- [docs/KINDS.md](docs/KINDS.md): the check kinds and their request keys
+- [deploy/socket-proxy.md](deploy/socket-proxy.md): the GET-only Docker API proxy
+- Design, deployment and runbooks: in the private config repository
 
 ## Licence and citation
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the JS-heavy pages in ``catalogue/browser.yaml`` and record what drew.
+"""Render the JS-heavy pages in ``scripts/browser.yaml`` and record what drew.
 
 Why this runs in GitHub Actions and not on the cluster: a headless Chromium is several
 hundred MB of memory and a large attack surface, for a check that is fine every 2 h.
@@ -15,7 +15,7 @@ Output (stable, read by ``kinds/data.py`` ``browser_artifact``)::
 
 Only page views: no clicks that submit, no logins, no forms.
 
-    python scripts/browser_checks.py [--config catalogue/browser.yaml] [--out browser/latest.json]
+    python scripts/browser_checks.py [--config scripts/browser.yaml] [--out browser/latest.json]
 """
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ def check_page(browser: Any, spec: dict[str, Any]) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--config", default="catalogue/browser.yaml")
+    p.add_argument("--config", default="scripts/browser.yaml")
     p.add_argument("--out", default="browser/latest.json")
     p.add_argument("--only", nargs="*", help="page ids")
     p.add_argument("--channel", help="use an installed browser, e.g. chrome (local runs)")

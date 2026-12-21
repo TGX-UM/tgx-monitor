@@ -3,14 +3,19 @@ ports or node pins, nobody as root, and the socket proxy exactly as narrow as th
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 from tgx_monitor.docker import ALLOWED_PATHS
 
-STACK = yaml.safe_load((Path(__file__).resolve().parents[1] / "stack.yml").read_text())
+_TEST_STACK = os.environ.get("TGXMON_TEST_STACK")
+if not _TEST_STACK:
+    pytest.skip("TGXMON_TEST_STACK not set", allow_module_level=True)
+STACK = yaml.safe_load(Path(_TEST_STACK).read_text())
 SERVICES = STACK["services"]
 
 

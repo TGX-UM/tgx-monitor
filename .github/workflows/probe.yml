@@ -1,10 +1,10 @@
 name: Outside probe
 
 # The alert path that shares nothing with the cluster: every 20 minutes, from GitHub's
-# runners, through each node IP. See scripts/outside_probe.py and RUNBOOK.md.
+# runners, through each node IP. See scripts/outside_probe.py.
 #
 # Scheduled runs only start once the repository variable OUTSIDE_PROBE_ENABLED is
-# "true" (DEPLOY.md step 9): before the status page exists every run would be red.
+# "true": before the status page exists every run would be red.
 # GitHub disables schedules after 60 days without repository activity; core
 # re-enables this workflow daily through the API, and the gha-probe healthcheck
 # (6 h grace) notices if it stops anyway.
@@ -39,4 +39,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HC_PROBE_URL: ${{ secrets.HC_PROBE_URL }}
+          # "tgx1=ip,tgx2=ip"; unset: the probe skips itself. Never echoed.
+          OUTSIDE_PROBE_NODES: ${{ secrets.OUTSIDE_PROBE_NODES }}
         run: python3 scripts/outside_probe.py --manage-issue --json probe.json

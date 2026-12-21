@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 from pathlib import Path
 
 import pytest
@@ -52,8 +53,10 @@ def test_rejects_unsupported(bad: str) -> None:
     assert W.problems(_w(bad))
 
 
+@pytest.mark.skipif(not os.environ.get("TGXMON_TEST_CATALOGUE"),
+                    reason="TGXMON_TEST_CATALOGUE not set")
 def test_real_catalogue_windows_parse() -> None:
-    root = Path(__file__).resolve().parents[1] / "catalogue"
+    root = Path(os.environ["TGXMON_TEST_CATALOGUE"])
     cat = Catalogue(root)
     assert cat.windows
     for w in cat.windows.values():

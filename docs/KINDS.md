@@ -367,7 +367,7 @@ Also public: `validate_source(spec, where)`, `relation(a, b)`, `as_date(v)` (ISO
 
 Every method accepts `calls: list[Call] | None`. Each request appends a `Call(via="docker", url="docker://<alias>/v1.47/<path>")`. Every JSON answer goes through `redact_spec`, and every log line goes through `redact_text`. Errors raise `DockerError(message, status)` and nothing else.
 
-- `endpoints(calls=None, refresh=False) -> dict[alias, Endpoint(base_url, alias, hostname, node_id)]`: sends GET /info to each proxy and maps the hostname prefix h3068544 to tgx1 and h2973005 to tgx2. The result is cached for 60 s.
+- `endpoints(calls=None, refresh=False) -> dict[alias, Endpoint(base_url, alias, hostname, node_id)]`: sends GET /info to each proxy and maps the hostname prefix to the alias (TGXMON_NODE_ALIASES) and so on. The result is cached for 60 s.
 - Swarm-wide calls try tgx1 first and fall over to tgx2 on a connection error or 5xx. A 4xx is final.
   - `services(filters=None)` uses `?status=true`, so `ServiceStatus` is included.
   - `tasks(service=None, desired_state=None)`
@@ -715,18 +715,18 @@ General rule for all five kinds: nothing raises. When a source is absent, rate-l
 - **Stack service:** global mode, non-root, `cap_drop: ALL`, network `tgxmon_int` only, no Traefik labels. Port 8001 is not published.
 
 ## Environment
-- `TGXMON_NODE={{.Node.Hostname}}` → mapped to tgx1/tgx2 via `docker.NODE_ALIASES` (override with `TGXMON_NODE_ALIASES="h3068544=tgx1,h2973005=tgx2"`).
+- `TGXMON_NODE={{.Node.Hostname}}` → mapped to tgx1/tgx2 via `docker.NODE_ALIASES` (override with `TGXMON_NODE_ALIASES="host-a=tgx1,host-b=tgx2"`).
 - `TGXMON_AGENT_PATHS="rootfs=/hostfs/rootfs-probe,brick=/hostfs/gluster-brick,hidrive=/hostfs/hidrive"` (statvfs targets).
 - `TGXMON_AGENT_HIDRIVE="aopwiki-dashboard=/hostfs/hidrive/docker/aopwiki-dashboard/virtuoso,..."` (directories to list).
 - `TGXMON_AGENT_STATUS` (default `/hostfs/root-status/{host}.json`).
-- `TGXMON_AGENT_HB_DIR` (rw Gluster dir, e.g. `/mnt/gluster/docker/tgx-monitor/agent-hb` mounted at `/hb`).
+- `TGXMON_AGENT_HB_DIR` (rw Gluster dir, e.g. a Gluster path mounted at `/hb`).
 - `TGXMON_AGENT_PROC` (default /proc), `TGXMON_AGENT_PORT` (8001), `TGXMON_AGENT_INTERVAL` (30), `TGXMON_DRY_RUN=1`.
 - **Secret:** `tgxmon_hc_urls` (JSON `{"agent-tgx1": url, "agent-tgx2": url, ...}`).
 
 ## Binds (all ro except hb)
-- `/etc/os-release` → `/hostfs/rootfs-probe` (statvfs of /) and `/mnt/gluster/docker/tgx-monitor/root-status` → `/hostfs/root-status`
-- `/mnt/gluster-brick` → `/hostfs/gluster-brick`
-- `/mnt/hidrive` → `/hostfs/hidrive`
+- `/etc/os-release` → `/hostfs/rootfs-probe` (statvfs of /) and the root-status directory → `/hostfs/root-status`
+- the Gluster brick → `/hostfs/gluster-brick`
+- the backup mount → `/hostfs/hidrive`
 - the hb dir (rw)
 
 ## Collection cadence
@@ -762,15 +762,15 @@ General rule for all five kinds: nothing raises. When a source is absent, rate-l
   - results are cached for 20 s, so one cycle of host checks costs one request per agent.
 - **Wiring:** `Context(agents=AgentClient(os.environ.get("TGXMON_AGENT_DNS", "tasks.agent")))`. Use the DNS name that resolves on `tgxmon_int` in the deployed stack (`tasks.agent` or `tasks.tgx-monitor_agent`).
 
-# host/tgx-monitor-status.sh (root cron, for Egon)
-- **Install:** `install -m 0755 host/tgx-monitor-status.sh /usr/local/sbin/tgx-monitor-status; echo '*/5 * * * * root /usr/local/sbin/tgx-monitor-status' > /etc/cron.d/tgx-monitor-status`.
+# tgx-monitor-status.sh (root cron; the script is in the private config repository)
+- **Install:** `install -m 0755 tgx-monitor-status.sh /usr/local/sbin/tgx-monitor-status; echo '*/5 * * * * root /usr/local/sbin/tgx-monitor-status' > /etc/cron.d/tgx-monitor-status`.
 - **Optional ping:** `/root/.tgx-monitor-hc` (0600) holds the healthchecks URL for root-status-tgxN.
 - **Behaviour:**
   - Read-only probes, each under `timeout 20`, with a flock so runs do not overlap.
-  - JSON is built with `python3 -I -S` (stdlib only) and written atomically (tmp + mv) to `/mnt/gluster/docker/tgx-monitor/root-status/<host>.json` with mode 0644.
+  - JSON is built with `python3 -I -S` (stdlib only) and written atomically (tmp + mv) to the root-status directory as `<host>.json` with mode 0644.
   - Pings `<url>` on success or `<url>/fail` if the JSON could not be written. Uses curl, or python urllib if curl is missing.
 - **Testing:**
   - `STATUS_OUT=/tmp/x.json` writes elsewhere and disables the ping.
   - Test-only env: `STATUS_TEST_BIN`, `MDSTAT`, `PROBE_TIMEOUT`, `LOCK_FILE`, `HC_FILE`, `NO_PING`.
   - Shellcheck is clean.
-- The JSON shape is in host/README.md.
+- The JSON shape is documented next to the script in the private config repository.

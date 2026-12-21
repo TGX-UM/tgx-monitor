@@ -338,17 +338,17 @@ def _dns_check(**request) -> Check:
 
 async def test_dns_a_points_at_tgx1_and_resolvers_agree(resolvers):
     table, seen = resolvers
-    table["1.1.1.1"] = _a("81.169.246.233", ad=True)
-    table["9.9.9.9"] = _a("81.169.246.233")
+    table["1.1.1.1"] = _a("192.0.2.1", ad=True)
+    table["9.9.9.9"] = _a("192.0.2.1")
     obs = await net.DnsKind().observe(
         _dns_check(name="aopwiki.example.org", resolvers=["1.1.1.1", "9.9.9.9"]), "public",
         _ctx())
     v = obs.values
     assert obs.unknown is None and obs.error is None
-    assert v["answers"] == ["81.169.246.233"] and v["first"] == "81.169.246.233"
+    assert v["answers"] == ["192.0.2.1"] and v["first"] == "192.0.2.1"
     assert v["node"] == "tgx1" and v["consistent"] is True
     assert v["rcode"] == "NOERROR" and v["nxdomain"] is False and v["ad"] is True
-    assert v["per_resolver"] == {"1.1.1.1": ["81.169.246.233"], "9.9.9.9": ["81.169.246.233"]}
+    assert v["per_resolver"] == {"1.1.1.1": ["192.0.2.1"], "9.9.9.9": ["192.0.2.1"]}
     assert "wildcard" not in v
     assert [c.url for c in obs.calls] == ["dns://1.1.1.1/aopwiki.example.org",
                                           "dns://9.9.9.9/aopwiki.example.org"]
@@ -357,12 +357,12 @@ async def test_dns_a_points_at_tgx1_and_resolvers_agree(resolvers):
 async def test_dns_inconsistent_and_other_node(resolvers):
     table, _ = resolvers
     table["1.1.1.1"] = _a("192.0.2.17")
-    table["9.9.9.9"] = _a("85.214.252.63")
+    table["9.9.9.9"] = _a("198.51.100.2")
     v = (await net.DnsKind().observe(
         _dns_check(name="x.example.org", resolvers=["1.1.1.1", "9.9.9.9"]), "public",
         _ctx())).values
     assert v["node"] == "other" and v["consistent"] is False
-    assert v["per_resolver"]["9.9.9.9"] == ["85.214.252.63"]
+    assert v["per_resolver"]["9.9.9.9"] == ["198.51.100.2"]
 
 
 async def test_dns_nxdomain_is_a_value(resolvers):
@@ -387,7 +387,7 @@ async def test_dns_no_resolver_answers_is_unknown(resolvers, fail):
 async def test_dns_one_resolver_failing_keeps_the_others(resolvers):
     table, _ = resolvers
     table["1.1.1.1"] = _timeout
-    table["9.9.9.9"] = _a("81.169.246.233")
+    table["9.9.9.9"] = _a("192.0.2.1")
     obs = await net.DnsKind().observe(
         _dns_check(name="x.example.org", resolvers=["1.1.1.1", "9.9.9.9"]), "public", _ctx())
     assert obs.unknown is None
@@ -401,7 +401,7 @@ async def test_dns_cname_chain(resolvers):
     table, _ = resolvers
     table["system"] = lambda name, rtype: _answer(name, rtype, [
         ("www.r-odaf.example.", "CNAME", "r-odaf.example."),
-        ("r-odaf.example.", "A", "81.169.246.233")])
+        ("r-odaf.example.", "A", "192.0.2.1")])
     v = (await net.DnsKind().observe(_dns_check(name="www.r-odaf.example"), "public",
                                      _ctx())).values
     assert v["cname_chain"] == ["r-odaf.example"]
@@ -415,7 +415,7 @@ async def test_dns_wildcard_probe_parent_zone(resolvers):
     def behave(name, rtype):
         if name.startswith(net.PROBE_PREFIX):
             return _answer(name, rtype, [(name + ".", "A", "185.199.109.153")])
-        return _answer(name, rtype, [(name + ".", "A", "81.169.246.233")])
+        return _answer(name, rtype, [(name + ".", "A", "192.0.2.1")])
     table["1.1.1.1"] = behave
     v = (await net.DnsKind().observe(
         _dns_check(name="svc.zone.example", resolvers=["1.1.1.1"], wildcard_probe=True),
@@ -428,7 +428,7 @@ async def test_dns_wildcard_probe_parent_zone(resolvers):
 async def test_dns_wildcard_probe_explicit_zone_nx(resolvers):
     table, seen = resolvers
     table["system"] = lambda name, rtype: (_nx(name, rtype) if name.startswith(net.PROBE_PREFIX)
-                                           else _a("81.169.246.233")(name, rtype))
+                                           else _a("192.0.2.1")(name, rtype))
     v = (await net.DnsKind().observe(
         _dns_check(name="zone.example", wildcard_probe="zone.example"), "public", _ctx())).values
     assert v["wildcard"] is False and v["wildcard_answers"] == []
@@ -473,8 +473,8 @@ def test_dns_validate_request():
 
 
 def test_node_of():
-    assert net.node_of("81.169.246.233") == "tgx1"
-    assert net.node_of("85.214.252.63") == "tgx2"
+    assert net.node_of("192.0.2.1") == "tgx1"
+    assert net.node_of("198.51.100.2") == "tgx2"
     assert net.node_of("1.2.3.4") == "other"
     assert net.node_of(None) == "none"
 

@@ -19,7 +19,7 @@ from tgx_monitor.docker import DockerAPI, DockerError, demux, node_alias, parse_
 
 NODE_IDS = {"tgx1": "7rndtzofc52aedxyxv38airpi", "tgx2": "ipniz5ps89mrcoe8wzxl8p9cm"}
 HOSTS = {"p1": "tgx1", "p2": "tgx2"}
-HOSTNAMES = {"tgx1": "h3068544.stratoserver.net", "tgx2": "h2973005.stratoserver.net"}
+HOSTNAMES = {"tgx1": "h1111111.stratoserver.net", "tgx2": "h2222222.stratoserver.net"}
 
 
 def svc(name: str, image: str, *, sid: str | None = None, replicas: int | None = 1,
@@ -159,8 +159,8 @@ def swarm() -> FakeSwarm:
 
 # ---------------------------------------------------------------------- tests
 def test_node_alias_and_timestamps() -> None:
-    assert node_alias("h3068544.stratoserver.net") == "tgx1"
-    assert node_alias("h2973005") == "tgx2"
+    assert node_alias("h1111111.stratoserver.net") == "tgx1"
+    assert node_alias("h2222222") == "tgx2"
     assert node_alias("other.example") == "other"
     ts = parse_ts("2026-10-23T06:21:44.851099926Z")
     assert ts == dt.datetime(2026, 10, 23, 6, 21, 44, 851099, tzinfo=dt.UTC)
@@ -172,7 +172,7 @@ async def test_endpoints_map_both_nodes(swarm: FakeSwarm) -> None:
     api = swarm.api()
     eps = await api.endpoints()
     assert sorted(eps) == ["tgx1", "tgx2"]
-    assert eps["tgx2"].hostname == "h2973005.stratoserver.net"
+    assert eps["tgx2"].hostname == "h2222222.stratoserver.net"
     assert eps["tgx1"].node_id == NODE_IDS["tgx1"]
     await api.aclose()
 
@@ -198,9 +198,9 @@ async def test_services_are_redacted(swarm: FakeSwarm) -> None:
 async def test_nodes_keep_hostname_alias(swarm: FakeSwarm) -> None:
     out = await swarm.api().nodes()
     assert [(n["Alias"], n["NodeHostname"]) for n in out] == [
-        ("tgx1", "h3068544.stratoserver.net"), ("tgx2", "h2973005.stratoserver.net")]
+        ("tgx1", "h1111111.stratoserver.net"), ("tgx2", "h2222222.stratoserver.net")]
     # The node's own hostname is kept (only container-spec hostnames are dropped).
-    assert out[0]["Description"]["Hostname"] == "h3068544.stratoserver.net"
+    assert out[0]["Description"]["Hostname"] == "h1111111.stratoserver.net"
 
 
 async def test_swarm_wide_call_falls_over_to_tgx2(swarm: FakeSwarm) -> None:

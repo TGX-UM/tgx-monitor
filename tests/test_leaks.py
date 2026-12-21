@@ -45,9 +45,9 @@ def test_public_snapshot_has_no_canaries(tmp_path):
 
 
 def test_public_text_withholds_shapes():
-    out = S.public_text("mail someone@example.org at /mnt/gluster/x on 10.0.0.5 or 81.169.246.233")
+    out = S.public_text("mail someone@example.org at /mnt/gluster/x on 10.0.0.5 or 192.0.2.1")
     assert "someone@" not in out and "/mnt/" not in out and "10.0.0.5" not in out
-    assert "81.169.246.233" in out  # a node address is public already
+    assert "192.0.2.1" in out  # a node address is public already
 
 
 def test_every_private_route_refuses_anonymous(tmp_path):

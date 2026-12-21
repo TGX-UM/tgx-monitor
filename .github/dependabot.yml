@@ -2,7 +2,7 @@
 # cooldown matches the lock policy: nothing younger than 14 days.
 # Python packages are not here: Dependabot cannot rewrite the hashed .lock files, so
 # .github/workflows/relock.yml re-locks them monthly and opens a tested PR instead.
-# Merging never deploys: a deploy still names an exact sha-<7> image (DEPLOY.md).
+# Merging never deploys: a deploy still names an exact sha-<7> image.
 version: 2
 updates:
   - package-ecosystem: github-actions

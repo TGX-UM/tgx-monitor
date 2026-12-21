@@ -2,7 +2,7 @@ name: Docker image
 
 # main -> ghcr.io/tgx-um/tgx-monitor:sha-<7> and :latest; a v* tag -> its semver tags.
 # Pull requests build the image but push nothing and never log in.
-# Deploys are by hand (DEPLOY.md "Update"): publishing never changes the cluster.
+# Deploys are by hand: publishing never changes the cluster.
 on:
   push:
     branches: [main]

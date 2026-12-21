@@ -89,14 +89,14 @@ def test_pin_public_is_untouched():
 
 def test_pin_https_keeps_host_and_sni():
     url, headers, ext = _pin(URL + "?query=ASK", "tgx1")
-    assert url == "https://81.169.246.233/sparql?query=ASK"
+    assert url == "https://192.0.2.1/sparql?query=ASK"
     assert headers == {"Host": "aopwiki.rdf.bigcat-bioinformatics.org"}
     assert ext == {"sni_hostname": "aopwiki.rdf.bigcat-bioinformatics.org"}
 
 
 def test_pin_http_with_port_has_no_sni():
     url, headers, ext = _pin("http://example.org:8080/a#frag", "tgx2")
-    assert url == "http://85.214.252.63:8080/a#frag"
+    assert url == "http://198.51.100.2:8080/a#frag"
     assert headers == {"Host": "example.org:8080"} and ext == {}
 
 
@@ -125,7 +125,7 @@ async def test_pinned_request_reaches_node_with_real_host():
     await http.aclose()
     assert f.ok and f.call.via == "tgx2" and f.call.url == URL
     r = seen[0]
-    assert r.url.host == "85.214.252.63" and r.url.params["query"] == "ASK {}"
+    assert r.url.host == "198.51.100.2" and r.url.params["query"] == "ASK {}"
     assert r.headers["host"] == "aopwiki.rdf.bigcat-bioinformatics.org"
     assert r.extensions["sni_hostname"] == "aopwiki.rdf.bigcat-bioinformatics.org"
 

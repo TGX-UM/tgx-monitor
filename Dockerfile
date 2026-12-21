@@ -38,8 +38,8 @@ RUN printf '%s\n' \
     && pip uninstall -y setuptools \
     && rm -rf /tmp/build.txt build src/*.egg-info
 
-# The catalogue ships in the image, so the running checks always match a commit.
-COPY catalogue ./catalogue
+# The catalogue is not in the image: it lives in the private config repository and is
+# mounted read-only at TGXMON_CATALOGUE (/app/catalogue) from its checkout on the host.
 
 USER 10001:10001
 EXPOSE 8000 8080 8001

@@ -50,7 +50,25 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-NODES = {"tgx1": "81.169.246.233", "tgx2": "85.214.252.63"}
+
+def _parse_nodes(text: str | None) -> dict[str, str]:
+    out = {}
+    for item in (text or "").split(","):
+        name, sep, ip = item.partition("=")
+        if sep and name.strip() and ip.strip():
+            out[name.strip()] = ip.strip()
+    return out
+
+
+# "tgx1=ip,tgx2=ip" from the OUTSIDE_PROBE_NODES secret. These addresses must never reach
+# stdout, stderr, the job summary or the issue (a public repo's Actions logs are public):
+# findings name nodes by alias, and ``mask`` strips any IPv4 from free text.
+NODES = _parse_nodes(os.environ.get("OUTSIDE_PROBE_NODES"))
+IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+
+
+def mask(text: str) -> str:
+    return IPV4.sub("[ip]", str(text))
 STATUS_URL = "https://status.bigcat-bioinformatics.org/status.json"
 MAX_STATUS_AGE = dt.timedelta(minutes=15)
 DOH = "https://cloudflare-dns.com/dns-query"
@@ -112,7 +130,7 @@ class Finding:
 def safe(text: str, cap: int = 160) -> str:
     """Server-controlled text (an exception can echo a raw status line) on its way into a
     public issue: no @mentions, no Markdown, one line, short, inside a code span."""
-    t = re.sub(r"[\x00-\x1f`|@<>\[\]]", " ", str(text))
+    t = re.sub(r"[\x00-\x1f`|@<>\[\]]", " ", mask(text))
     t = " ".join(t.split())[:cap]
     return f"`{t}`" if t else ""
 
@@ -214,8 +232,11 @@ def check_dns(name: str) -> Finding:
     ips, err = resolve_a(name)
     if err:
         return Finding(f"A {name}", "dns", False, err)
-    ok = ips == {NODES["tgx1"]}
-    return Finding(f"A {name}", "dns", ok, ", ".join(sorted(ips)) or "no A record")
+    first = next(iter(NODES), None)
+    ok = first is not None and ips == {NODES[first]}
+    detail = ("matches " + first if ok else
+              f"{len(ips)} address(es), none or not only {first}" if ips else "no A record")
+    return Finding(f"A {name}", "dns", ok, detail)
 
 
 def dns_names() -> list[str]:
@@ -230,7 +251,8 @@ def run_all(now: dt.datetime, workers: int = 8) -> list[Finding]:
         for node, ip in NODES.items():
             jobs.append(pool.submit(check_status, node, ip, now))
             jobs += [pool.submit(check_sentinel, node, ip, s) for s in SENTINELS]
-        jobs += [pool.submit(check_dns, n) for n in dns_names()]
+        if NODES:
+            jobs += [pool.submit(check_dns, n) for n in dns_names()]
         return [j.result() for j in jobs]
 
 
@@ -248,7 +270,8 @@ def verdict(findings: list[Finding], threshold: int) -> tuple[bool, list[str]]:
         bad = [f for f in findings
                if f.node == node and not f.ok and f.check != "status.json fresh"]
         if len(bad) >= threshold:
-            what = "hostnames off tgx1" if node == "dns" else f"sentinels failing via {node}"
+            first = next(iter(NODES), "the first node")
+            what = f"hostnames off {first}" if node == "dns" else f"sentinels failing via {node}"
             reasons.append(f"{len(bad)} {what}")
     return bool(reasons), reasons
 
@@ -259,7 +282,7 @@ def summary_markdown(findings: list[Finding], red: bool, reasons: list[str],
     head = "**RED**: " + "; ".join(reasons) if red else "**green**"
     lines = [f"### Outside probe {now:%Y-%m-%d %H:%M} UTC: {head}", "",
              f"{len(findings) - len(bad)}/{len(findings)} checks ok "
-             f"(both nodes: {', '.join(f'{k} {v}' for k, v in NODES.items())}).", ""]
+             f"(nodes: {', '.join(NODES) or 'none configured'}).", ""]
     if bad:
         lines += ["| check | via | detail |", "|---|---|---|"]
         lines += [f"| {f.check} | {f.node} | {safe(f.detail)} |" for f in bad]
@@ -309,7 +332,7 @@ def manage_issue(gh: GitHub, red: bool, summary: str, now: dt.datetime,
             "title": ISSUE_TITLE, "labels": [LABEL],
             "body": f"{MENTIONS}\n\nThe outside probe (GitHub Actions, off the cluster) sees a "
                     f"cluster-level problem. This issue closes itself on the first green run; "
-                    f"see RUNBOOK.md, \"Outside probe\".\n\n{summary}{link}"})
+                    f"see the runbook in the private config repository.\n\n{summary}{link}"})
         if status != 201:
             raise RuntimeError(f"opening the issue failed: HTTP {status}")
         return f"opened #{made['number']}"
@@ -354,6 +377,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--strict", action="store_true", help="exit 1 when red")
     args = p.parse_args(argv)
 
+    if not NODES:
+        print("OUTSIDE_PROBE_NODES is not set: per-node probes skipped (not a failure)")
+        return 0
     now = dt.datetime.now(dt.UTC)
     findings = run_all(now)
     red, reasons = verdict(findings, args.threshold)
@@ -364,8 +390,9 @@ def main(argv: list[str] | None = None) -> int:
             fh.write(summary)
     if args.json:
         with open(args.json, "w") as fh:
-            json.dump({"at": now.isoformat(timespec="seconds"), "red": red, "reasons": reasons,
-                       "findings": [dataclasses.asdict(f) for f in findings]}, fh, indent=1)
+            found = [{**dataclasses.asdict(f), "detail": mask(f.detail)} for f in findings]
+            json.dump({"at": now.isoformat(timespec="seconds"), "red": red,
+                       "reasons": reasons, "findings": found}, fh, indent=1)
 
     rc = 1 if (red and args.strict) else 0
     if args.manage_issue:

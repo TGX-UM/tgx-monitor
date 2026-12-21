@@ -342,7 +342,7 @@ async def test_security_closed_port_is_fine_and_node_ip_is_substituted() -> None
     o = await KINDS["security"]().observe(chk, "tgx2", c)
     assert o.error is None and o.values["exposed"] is False and not o.values["reachable"]
     method, url, _, kw = c.http.seen[0]
-    assert (method, url, kw["via"]) == ("GET", "http://85.214.252.63:8080/dashboard/", "public")
+    assert (method, url, kw["via"]) == ("GET", "http://198.51.100.2:8080/dashboard/", "public")
 
 
 # ====================================================================== self

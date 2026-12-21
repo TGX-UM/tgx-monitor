@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,7 @@ from tgx_monitor.store import Store
 NOW = dt.datetime(2026, 11, 11, 12, 0, tzinfo=dt.UTC)  # a Wednesday
 CRON = {"swarm.cronjob.enable": "true", "com.docker.stack.namespace": "cronjobs"}
 ROOT = Path(__file__).resolve().parents[1]
+CATALOGUE_DIR = Path(os.environ.get("TGXMON_TEST_CATALOGUE") or ROOT / "no-catalogue")
 
 
 def cron(schedule: str) -> dict[str, str]:
@@ -45,7 +47,7 @@ def store() -> Store:
 
 
 def ctx_for(swarm: FakeSwarm | None, store: Store | None = None, **kw) -> Context:
-    return Context(http=Http(mode="replay"), catalogue=Catalogue(ROOT / "catalogue"),
+    return Context(http=Http(mode="replay"), catalogue=Catalogue(CATALOGUE_DIR),
                    store=store, docker=swarm.api() if swarm else None, now=lambda: NOW, **kw)
 
 
@@ -115,7 +117,7 @@ def swarm() -> FakeSwarm:
         svc("cronjobs_wikipathways-reload", "ghcr.io/tgx-um/cronjobs:latest@sha256:07", sid="sr",
             running=0, labels=cron("0 2 12 * *"), restart="none"),
         svc("robot", "robot:1.4", sid="so", restart="on-failure",
-            constraints=["node.hostname==h3068544.stratoserver.net"]),
+            constraints=["node.hostname==h1111111.stratoserver.net"]),
         svc("aopsuite", "ghcr.io/vhp4safety/aopsuite:latest", sid="sa"),
     ]
     s.images["tgx1"] = [image(["bigcatum/bridgedb:3.0.31-2.1.9"],
@@ -479,6 +481,8 @@ def test_parse_registry() -> None:
     assert rows["bridgedb"]["domain"] == "bridgedb.org"
 
 
+@pytest.mark.skipif(not os.environ.get("TGXMON_TEST_CATALOGUE"),
+                    reason="needs the real owners list (TGXMON_TEST_CATALOGUE)")
 async def test_docs_drift(swarm: FakeSwarm, tmp_path: Path) -> None:
     (tmp_path / "services").mkdir()
     (tmp_path / "services" / "service-registry.md").write_text(REGISTRY)

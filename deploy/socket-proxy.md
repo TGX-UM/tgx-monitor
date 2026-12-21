@@ -37,7 +37,7 @@ else sees it.
 
 ## Stack fragment
 
-Part of `stack.yml` (stack `tgx-monitor`). Pin the digest at deploy time.
+Part of the stack file (stack `tgx-monitor`, kept in the private config repository). Pin the digest at deploy time.
 
 ```yaml
 services:
@@ -98,7 +98,7 @@ Notes:
 
 `DockerAPI` resolves `TGXMON_DOCKER_PROXY` (default `tasks.docker-proxy`) to one IP per
 proxy task, calls `GET /info` on each and maps the answering engine's hostname to a node
-alias (`h3068544` is tgx1, `h2973005` is tgx2). Swarm-wide calls go to tgx1 first and fall
+alias (set by `TGXMON_NODE_ALIASES`). Swarm-wide calls go to tgx1 first and fall
 over to tgx2. Images, containers and events are asked of the node they concern.
 
 ## Checks at M4 (live, from inside core)

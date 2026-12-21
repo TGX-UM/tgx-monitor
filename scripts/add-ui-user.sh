@@ -2,9 +2,9 @@
 # Add (or reset) a login for the private monitor UI.
 #
 # Run it on the swarm node where tgx-monitor_core runs, as the person whose login it is:
-#   /mnt/gluster/docker/tgx-monitor/deploy/scripts/add-ui-user.sh <github-handle>
+#   scripts/add-ui-user.sh <github-handle>
 # or, for a login through "Sign in with GitHub" only (no password; anyone may run it):
-#   /mnt/gluster/docker/tgx-monitor/deploy/scripts/add-ui-user.sh --github <github-handle>
+#   scripts/add-ui-user.sh --github <github-handle>
 # The password is typed here, hashed with argon2 inside the monitor image and never shown
 # or written to disk. The existing users are carried over from the running core into a new
 # secret version tgxmon_users_v<n+1>, and core is pointed at it (a stop-first restart of
