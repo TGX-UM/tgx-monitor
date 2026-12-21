@@ -15,7 +15,16 @@ from typing import Any
 import httpx
 import pytest
 
-from tgx_monitor.docker import DockerAPI, DockerError, demux, node_alias, parse_ts, split_log
+from tgx_monitor import http
+from tgx_monitor.docker import (
+    NODE_ORDER,
+    DockerAPI,
+    DockerError,
+    demux,
+    node_alias,
+    parse_ts,
+    split_log,
+)
 
 NODE_IDS = {"tgx1": "7rndtzofc52aedxyxv38airpi", "tgx2": "ipniz5ps89mrcoe8wzxl8p9cm"}
 HOSTS = {"p1": "tgx1", "p2": "tgx2"}
@@ -166,6 +175,18 @@ def test_node_alias_and_timestamps() -> None:
     assert ts == dt.datetime(2026, 10, 23, 6, 21, 44, 851099, tzinfo=dt.UTC)
     assert parse_ts("0001-01-01T00:00:00Z") is None
     assert parse_ts("garbage") is None
+
+
+def test_node_roles_from_the_environment() -> None:
+    nodes = http.parse_nodes("tgx1=192.0.2.1,tgx2=198.51.100.2,tgx4=192.0.2.4")
+    assert http.node_subset(None, nodes) == ("tgx1", "tgx2", "tgx4")  # unset: every node
+    assert http.node_subset(" ", nodes) == ("tgx1", "tgx2", "tgx4")
+    # NODES order, names it does not know dropped.
+    assert http.node_subset("tgx2, tgx1,tgx9", nodes) == ("tgx1", "tgx2")
+    # conftest: tgx1-3 manage and hold a brick, tgx4 is a worker.
+    assert http.MANAGER_NODES == http.BRICK_NODES == ("tgx1", "tgx2", "tgx3")
+    assert http.NODE_VIAS == http.MANAGER_NODES and "agent:tgx4" in http.AGENT_VIAS
+    assert NODE_ORDER == ("tgx1", "tgx2", "tgx3", "tgx4")  # the worker last
 
 
 async def test_endpoints_map_both_nodes(swarm: FakeSwarm) -> None:

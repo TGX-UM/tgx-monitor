@@ -49,11 +49,27 @@ def parse_nodes(text: str | None) -> dict[str, str]:
     return out
 
 
-# Node aliases usable in a check's ``via``, from ``TGXMON_NODES`` ("name=ip,name=ip").
-# The order is the preference order for swarm-wide Docker calls. Unset: no nodes, so
-# every node-bound ``via`` is rejected by the catalogue and node features stay idle.
+def node_subset(text: str | None, nodes: dict[str, str]) -> tuple[str, ...]:
+    """``"tgx1,tgx2"`` -> the named nodes, in ``nodes`` order and only those it knows.
+    Unset or empty: every node."""
+    names = {n.strip() for n in (text or "").split(",") if n.strip()}
+    return tuple(n for n in nodes if n in names) if names else tuple(nodes)
+
+
+# The swarm's nodes, from ``TGXMON_NODES`` ("name=ip,name=ip"). The order is the
+# preference order for swarm-wide Docker calls. Unset: no nodes, so every node-bound
+# ``via`` is rejected by the catalogue and node features stay idle.
 NODES: dict[str, str] = parse_nodes(os.environ.get("TGXMON_NODES"))
-NODE_VIAS: tuple[str, ...] = tuple(NODES)
+# Not every node does everything. Managers (``TGXMON_MANAGER_NODES``) answer swarm-wide
+# Docker calls and run the reverse proxy, so only they serve sites on their own address and
+# hold the images of the ordinary services. Brick nodes (``TGXMON_BRICK_NODES``) run glusterd
+# and hold a brick. A worker that is neither (a Gluster client for light stateless services)
+# pulls an image only when a task lands there. Both lists name nodes of ``NODES``, comma
+# separated; unset means every node.
+MANAGER_NODES: tuple[str, ...] = node_subset(os.environ.get("TGXMON_MANAGER_NODES"), NODES)
+BRICK_NODES: tuple[str, ...] = node_subset(os.environ.get("TGXMON_BRICK_NODES"), NODES)
+# ``via: <node>`` connects to the site through that node's reverse proxy: managers only.
+NODE_VIAS: tuple[str, ...] = MANAGER_NODES
 AGENT_VIAS: tuple[str, ...] = tuple(f"agent:{n}" for n in NODES)
 
 

@@ -410,7 +410,7 @@ What each check reports:
 - **replicas:** `by.<svc>.{running,desired,mode}`, `not_converged` (list of "svc 0/1"), `not_converged_count`, `checked` and `cron_resting`. Cron jobs at 0/0 or 0/1 are left out, and so are Replicated or Global jobs.
 - **crash_loops:** extra keys `window` (default 1h) and `threshold` (default 3). Reports `failures` {svc: n}, `failed_task_count`, `crash_looping` (list), `crash_looping_count`, and `killed` / `killed_count` for exit 137 or 139.
 - **placement:** `pinned` ("robot -> tgx1"), `pinned_services`, `pinned_count`, `pins`, and `pinned_on_unavailable_node`.
-- **local_images:** optional `nodes` (default [tgx1, tgx2]). Reports `by.<svc>` (list of nodes that have the image), `single_node_images`, `single_node_count`, `local_only`, `local_only_services`, `local_only_count`, `missing_everywhere` and `missing_count`. The result is unknown if either node's proxy is unreachable.
+- **local_images:** optional `nodes` (default the manager nodes, `TGXMON_MANAGER_NODES`; a worker only when named). Reports `by.<svc>` (list of nodes that have the image), `single_node_images`, `single_node_count`, `local_only`, `local_only_services`, `local_only_count`, `missing_everywhere` and `missing_count`. The result is unknown if the proxy on any of those nodes is unreachable.
 - **nodes:** `nodes.<alias>.{id,state,availability,role,reachability,leader}`, `leader` (alias or null), `leader_count`, `node_count`, `manager_count`, `worker_count`, `not_ready` (state not `ready`: down or unreachable), `not_active` (availability `drain` or `pause`, so taken out of scheduling on purpose) and `unreachable_managers`. A 503 "no leader" makes the check **failed**. Any other Docker error makes a swarm check unknown.
 - **restart_policy:** `on_failure`, `none`, `not_any` and `not_any_count`, with cron jobs left out.
 
@@ -548,7 +548,7 @@ General rule for all five kinds: nothing raises. When a source is absent, rate-l
   - **boot:** `boot.{btime,boot_at,uptime_h,previous_btime,changed}`.
     - `changed` compares against the stored metric `boot.btime` (30-day window). It is true only on the first observation after a reboot.
     - For a reboot alert that lasts, assert `uptime_h gt 1`.
-  - **peer:** `peer.{node,ip,ports.<2377|7946|24007|443>.{ok,ms,error},all_ok,failed,checked_at}`.
+  - **peer:** `peer.{node,ip,ports.<2377|7946|24007|443>.{ok,ms,error},all_ok,failed,checked_at}`. Only the ports that node should answer are present: 2377 and 443 on managers, 24007 on brick nodes, 7946 everywhere.
   - **root_status:** `present`, `age_s`, `age_h` (taken from the file mtime at observe time), plus every top-level key of the status.json written by the cron:
     - `gluster.{heal_pending,split_brain,bricks_down,peers_connected,peers_total,volumes.<vol>.*}`;
     - `md.<dev>.{state,degraded,active_devices,...}`, `md_degraded`;
@@ -715,7 +715,8 @@ General rule for all five kinds: nothing raises. When a source is absent, rate-l
 - **Stack service:** global mode, non-root, `cap_drop: ALL`, network `tgxmon_int` only, no Traefik labels. Port 8001 is not published.
 
 ## Environment
-- `TGXMON_NODE={{.Node.Hostname}}` → mapped to tgx1/tgx2 via `docker.NODE_ALIASES` (override with `TGXMON_NODE_ALIASES="host-a=tgx1,host-b=tgx2"`).
+- `TGXMON_NODE={{.Node.Hostname}}` → mapped to its alias via `TGXMON_NODE_ALIASES="host-a=tgx1,host-b=tgx2"`.
+- `TGXMON_NODES="tgx1=192.0.2.1,..."` (the peers and their addresses), `TGXMON_MANAGER_NODES` and `TGXMON_BRICK_NODES` (comma-separated aliases, default all nodes): which ports each peer should answer, see below.
 - `TGXMON_AGENT_PATHS="rootfs=/hostfs/rootfs-probe,brick=/hostfs/gluster-brick,hidrive=/hostfs/hidrive"` (statvfs targets).
 - `TGXMON_AGENT_HIDRIVE="aopwiki-dashboard=/hostfs/hidrive/docker/aopwiki-dashboard/virtuoso,..."` (directories to list).
 - `TGXMON_AGENT_STATUS` (default `/hostfs/root-status/{host}.json`).
@@ -731,7 +732,7 @@ General rule for all five kinds: nothing raises. When a source is absent, rate-l
 
 ## Collection cadence
 - Every 30 s: `/proc` mdstat, meminfo, loadavg and stat btime; statvfs and fstype (from /proc/self/mountinfo); status.json age and content (capped at 256 KB).
-- Every 60 s: peer TCP 2377/7946/24007/443.
+- Every 60 s: peer TCP 7946 on every peer, 2377 and 443 on managers, 24007 on brick nodes (a worker with only a Gluster client is asked for 7946 alone).
 - Every 300 s: HiDrive listings (max 200 entries, newest first).
 - Each blocking read runs in a thread with a 10 s timeout. A read that is still stuck is not started again.
 

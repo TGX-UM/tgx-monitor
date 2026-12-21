@@ -67,7 +67,7 @@ def allowed_ips() -> frozenset[str]:
 TargetClass = Literal["service", "data", "cron", "backup", "infra", "security", "pipeline"]
 Criticality = Literal["high", "medium", "low", "muted"]
 Via = Literal["public", "tgx1", "tgx2", "tgx3", "core",
-              "agent:tgx1", "agent:tgx2", "agent:tgx3"]
+              "agent:tgx1", "agent:tgx2", "agent:tgx3", "agent:tgx4"]
 
 
 class Check(BaseModel):
