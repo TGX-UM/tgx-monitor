@@ -39,6 +39,7 @@ from typing import Any
 
 import httpx
 
+from .http import parse_nodes
 from .model import Call
 from .redact import redact_spec, redact_text
 
@@ -46,11 +47,9 @@ API_VERSION = os.environ.get("TGXMON_DOCKER_API", "v1.47")
 PROXY_DNS = os.environ.get("TGXMON_DOCKER_PROXY", "tasks.docker-proxy")
 PROXY_PORT = 2375
 
-# Node hostname prefix -> alias used everywhere else (``via``, pages, alerts).
-# h2895364 was called strato1 here until 2026-12-13; h2940350 (tgx4, the former strato-2)
-# is a worker without a Gluster brick since then.
-NODE_ALIASES = {"h3068544": "tgx1", "h2973005": "tgx2", "h2895364": "tgx3",
-                "h2940350": "tgx4"}
+# Node hostname prefix -> alias used everywhere else (``via``, pages, alerts), from
+# ``TGXMON_NODE_ALIASES`` ("host=alias,host=alias"). Unset: hostnames are used as they are.
+NODE_ALIASES = parse_nodes(os.environ.get("TGXMON_NODE_ALIASES"))
 
 # Swarm-wide calls try the proxies in this order (tgx1 first, where public DNS points).
 NODE_ORDER = ("tgx1", "tgx2", "tgx3")

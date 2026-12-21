@@ -39,15 +39,20 @@ TIMEOUT = httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=15.0)
 BODY_CAP = 8 * 1024 * 1024  # bytes kept from any response body (O'FAIRe JSON is ~6 MB)
 MAX_REDIRECTS = 6
 
-# Node aliases usable in a check's ``via``. Public IPs, already public via DNS. The order
-# is the preference order for swarm-wide Docker calls: tgx1 (where public DNS points),
-# tgx2 (the DNS failover target), then tgx3 (third Gluster brick and manager since
-# 2026-11-30/12-01; no public name points at it except legacy domains).
-NODES: dict[str, str] = {
-    "tgx1": os.environ.get("TGXMON_NODE_TGX1", "81.169.246.233"),
-    "tgx2": os.environ.get("TGXMON_NODE_TGX2", "85.214.252.63"),
-    "tgx3": os.environ.get("TGXMON_NODE_TGX3", "81.169.200.64"),
-}
+def parse_nodes(text: str | None) -> dict[str, str]:
+    """``"tgx1=192.0.2.1,tgx2=192.0.2.2"`` -> ``{"tgx1": "192.0.2.1", ...}``, order kept."""
+    out: dict[str, str] = {}
+    for item in (text or "").split(","):
+        name, sep, ip = item.partition("=")
+        if sep and name.strip() and ip.strip():
+            out[name.strip()] = ip.strip()
+    return out
+
+
+# Node aliases usable in a check's ``via``, from ``TGXMON_NODES`` ("name=ip,name=ip").
+# The order is the preference order for swarm-wide Docker calls. Unset: no nodes, so
+# every node-bound ``via`` is rejected by the catalogue and node features stay idle.
+NODES: dict[str, str] = parse_nodes(os.environ.get("TGXMON_NODES"))
 NODE_VIAS: tuple[str, ...] = tuple(NODES)
 AGENT_VIAS: tuple[str, ...] = tuple(f"agent:{n}" for n in NODES)
 

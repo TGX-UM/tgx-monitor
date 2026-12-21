@@ -36,7 +36,7 @@ from jinja2 import Environment, FileSystemLoader
 from markupsafe import Markup, escape
 
 from .assertions import parse_duration
-from .catalogue import ALLOWED_IPS, EMAIL_RE, IPV4_RE, Catalogue, Check, Target, Window
+from .catalogue import EMAIL_RE, IPV4_RE, Catalogue, Check, Target, Window, allowed_ips
 from .model import iso
 from .store import Store
 
@@ -76,7 +76,7 @@ def public_text(text: str | None) -> str:
         return ""
     t = EMAIL_RE.sub("[withheld]", str(text))
     t = _HOSTPATH.sub("[withheld]", t)
-    return IPV4_RE.sub(lambda m: m.group(0) if m.group(0) in ALLOWED_IPS else "[withheld]", t)
+    return IPV4_RE.sub(lambda m: m.group(0) if m.group(0) in allowed_ips() else "[withheld]", t)
 
 
 def parse_ts(value: str | None) -> dt.datetime | None:

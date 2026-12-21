@@ -6,6 +6,7 @@ matter as much as the schema rules.
 
 from __future__ import annotations
 
+import os
 import textwrap
 from pathlib import Path
 
@@ -14,7 +15,8 @@ import pytest
 from tgx_monitor import catalogue as catmod
 from tgx_monitor.kinds import KINDS
 
-REPO_CATALOGUE = Path(__file__).resolve().parents[1] / "catalogue"
+_TEST_CAT = os.environ.get("TGXMON_TEST_CATALOGUE")
+REPO_CATALOGUE = Path(_TEST_CAT) if _TEST_CAT else None
 
 OWNERS = """
 admins: [alice]
@@ -70,6 +72,8 @@ def problems(cat, kinds=None):
 
 
 # ---------------------------------------------------------------- the real catalogue
+@pytest.mark.real_nodes
+@pytest.mark.skipif(REPO_CATALOGUE is None, reason="TGXMON_TEST_CATALOGUE not set")
 def test_repository_catalogue_is_clean():
     cat = catmod.load(REPO_CATALOGUE)
     assert cat.targets, "catalogue/targets is empty"
@@ -268,7 +272,7 @@ def test_leaks_in_targets(tmp_path, text, needle):
 def test_node_ips_and_resolvers_are_allowed(tmp_path):
     import yaml
 
-    doc = yaml.safe_dump(target()) + "notes: nodes 81.169.246.233 and 85.214.252.63 via 1.1.1.1\n"
+    doc = yaml.safe_dump(target()) + "notes: nodes 192.0.2.1 and 198.51.100.2 via 1.1.1.1\n"
     cat = make(tmp_path, [], extra={"targets/svc-a.yaml": doc})
     assert problems(cat) == []
 

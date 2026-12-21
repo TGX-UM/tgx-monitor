@@ -6,7 +6,7 @@ BIN ?= .venv/bin
 
 help:
 	@echo "make install    venv with the hashed lock, the package and dev tools"
-	@echo "make check      catalogue doctor, lint and the offline test suite"
+	@echo "make check      lint and the offline test suite"
 	@echo "make offline    the test suite in replay mode: no network, no secrets"
 	@echo "make lint       ruff"
 	@echo "make serve-dev  core against ./data with nothing sent (dry run)"
@@ -40,7 +40,7 @@ offline:
 serve-dev:
 	mkdir -p data/public data/hb
 	TGXMON_DRY_RUN=1 TGXMON_DB=data/monitor.db TGXMON_PUBLIC_DIR=data/public \
-	TGXMON_HB_DIR=data/hb TGXMON_SECRETS_DIR=secrets TGXMON_CATALOGUE=catalogue \
+	TGXMON_HB_DIR=data/hb TGXMON_SECRETS_DIR=secrets TGXMON_CATALOGUE=$${TGXMON_CATALOGUE:?path to the config catalogue} \
 	$(BIN)/tgx-monitor run
 
 image:

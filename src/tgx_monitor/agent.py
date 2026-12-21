@@ -9,7 +9,7 @@ ALL``, on the private overlay ``tgxmon_int``) and does three things every 30 s:
 
 1. **Gathers host signals** from what an unprivileged container may read: ``/proc``
    (host-global for mdstat, meminfo, loadavg, stat), ``statvfs`` of read-only binds,
-   the root status JSON that Egon's cron writes (``host/tgx-monitor-status.sh``: Gluster
+   the root status JSON that Egon's cron writes (a small host script: Gluster
    heal, mdadm, SMART, which need root), a capped listing of the HiDrive backup dirs,
    and TCP reachability of the other nodes' swarm, Gluster and Traefik ports.
 2. **Serves them** as ``GET /signals`` on port 8001 for core (the ``host`` kind reads
@@ -28,7 +28,8 @@ Every blocking read runs in a thread with a timeout, and a read that is still st
 Environment::
 
     TGXMON_NODE            node hostname ({{.Node.Hostname}}), mapped to tgx1/tgx2/tgx3
-    TGXMON_NODE_ALIASES    optional override, e.g. "h3068544=tgx1,h2973005=tgx2"
+    TGXMON_NODES           node aliases and addresses: "tgx1=192.0.2.1,tgx2=192.0.2.2"
+    TGXMON_NODE_ALIASES    hostname to alias, e.g. "host-a=tgx1,host-b=tgx2"
     TGXMON_AGENT_PATHS     statvfs targets: "rootfs=/hostfs/rootfs-probe,..."
     TGXMON_AGENT_HIDRIVE   backup dirs to list: "name=/hostfs/hidrive/docker/x,..."
     TGXMON_AGENT_STATUS    root status file (default /hostfs/root-status/{host}.json)
@@ -101,7 +102,7 @@ def parse_pairs(text: str | None) -> dict[str, str]:
 
 
 def node_alias(hostname: str, aliases: dict[str, str] | None = None) -> str:
-    """Map a swarm node hostname (``h3068544.stratoserver.net``) to tgx1/tgx2/tgx3."""
+    """Map a swarm node hostname (``host-a.example.net``) to tgx1/tgx2/tgx3."""
     short = hostname.strip().split(".")[0]
     if short in NODES:
         return short

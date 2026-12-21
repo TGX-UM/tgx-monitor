@@ -44,6 +44,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from . import assertions as A
+from .http import NODES
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*[a-z0-9]$")
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
@@ -54,8 +55,14 @@ CREDENTIAL_RE = re.compile(
     r"\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|hooks\.slack\.com/services/"
     r"|hc-ping\.com/[A-Za-z0-9]|\bxox[abposr]-[A-Za-z0-9-]{10,}|PRIVATE KEY-----"
     r"|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{2,}\.")
-ALLOWED_IPS = {"81.169.246.233", "85.214.252.63", "81.169.200.64", "1.1.1.1", "9.9.9.9", "8.8.8.8",
-               "127.0.0.1"}
+_PUBLIC_IPS = frozenset({"1.1.1.1", "9.9.9.9", "8.8.8.8", "127.0.0.1"})
+
+
+def allowed_ips() -> frozenset[str]:
+    """Addresses that may appear in public text: public resolvers, loopback and the
+    configured node addresses (``TGXMON_NODES``), read at call time."""
+    return _PUBLIC_IPS | frozenset(NODES.values())
+
 
 TargetClass = Literal["service", "data", "cron", "backup", "infra", "security", "pipeline"]
 Criticality = Literal["high", "medium", "low", "muted"]
@@ -399,7 +406,7 @@ class Catalogue:
                 if not m.group(0).endswith((".rq", ".ttl")):
                     out.append(f"{p.relative_to(self.root)}: e-mail address {m.group(0)!r}")
             for m in IPV4_RE.finditer(text):
-                if m.group(0) not in ALLOWED_IPS:
+                if m.group(0) not in allowed_ips():
                     out.append(f"{p.relative_to(self.root)}: IP address {m.group(0)}")
             for m in HOSTPATH_RE.finditer(text):
                 out.append(f"{p.relative_to(self.root)}: host path {m.group(0)!r}")

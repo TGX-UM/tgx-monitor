@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,10 @@ import yaml
 
 from tgx_monitor import catalogue as catmod
 
-ROOT = Path(__file__).resolve().parents[1] / "catalogue"
+_TEST_CAT = os.environ.get("TGXMON_TEST_CATALOGUE")
+if not _TEST_CAT:
+    pytest.skip("TGXMON_TEST_CATALOGUE not set", allow_module_level=True)
+ROOT = Path(_TEST_CAT)
 SUMMARY = ROOT / "_import" / "inventory.json"
 PRIVATE = ROOT / "_import" / "private"
 INDEX = PRIVATE / "inv-index.json"

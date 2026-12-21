@@ -87,10 +87,10 @@ def test_mount_fstype_picks_the_longest_prefix() -> None:
 
 
 def test_node_alias_and_pairs() -> None:
-    assert ag.node_alias("h3068544.stratoserver.net") == "tgx1"
-    assert ag.node_alias("h2973005") == "tgx2"
+    assert ag.node_alias("h1111111.stratoserver.net") == "tgx1"
+    assert ag.node_alias("h2222222") == "tgx2"
     assert ag.node_alias("tgx2") == "tgx2"
-    assert ag.node_alias("h2895364.stratoserver.net") == "tgx3"
+    assert ag.node_alias("h3333333.stratoserver.net") == "tgx3"
     assert ag.peers_of("tgx1") == ["tgx2", "tgx3"]
     assert ag.peers_of("tgx3") == ["tgx1", "tgx2"]
     assert ag.peers_of("h9999999") == []
@@ -155,7 +155,7 @@ def _agent(tmp_path: Path, proc: Path, clock: Clock, sent: list[httpx.Request],
            dry_run: bool = False) -> ag.Agent:
     (tmp_path / "hd").mkdir()
     (tmp_path / "hd" / "virtuoso-1.tar.gz").write_bytes(b"x")
-    cfg = ag.AgentConfig(node="tgx1", hostname="h3068544", proc=str(proc),
+    cfg = ag.AgentConfig(node="tgx1", hostname="h1111111", proc=str(proc),
                          paths={"rootfs": str(tmp_path)}, hidrive={"dash": str(tmp_path / "hd")},
                          status_file=str(tmp_path / "status.json"),
                          hb_dir=str(tmp_path / "hb"), dry_run=dry_run)
@@ -286,7 +286,10 @@ def test_cli_registers_agent() -> None:
 
 
 # ---------------------------------------------------------------------- root cron script
-SCRIPT = Path(__file__).resolve().parents[1] / "host" / "tgx-monitor-status.sh"
+_TEST_HOST = os.environ.get("TGXMON_TEST_HOST_SCRIPT")
+SCRIPT = Path(_TEST_HOST) if _TEST_HOST else Path("/nonexistent/tgx-monitor-status.sh")
+needs_script = pytest.mark.skipif(not SCRIPT.is_file(),
+                                  reason="TGXMON_TEST_HOST_SCRIPT not set")
 
 FAKE_GLUSTER = """#!/bin/sh
 case "$1 $2 $4" in
@@ -294,14 +297,14 @@ case "$1 $2 $4" in
   "volume heal statistics") cat <<'EOF'
 Gathering count of entries to be healed on volume swarm-data has been successful
 
-Brick 81.169.246.233:/mnt/gluster-brick/swarm-data
+Brick 192.0.2.1:/mnt/gluster-brick/swarm-data
 Number of entries: 3
 
-Brick 85.214.252.63:/mnt/gluster-brick/swarm-data
+Brick 198.51.100.2:/mnt/gluster-brick/swarm-data
 Status: Transport endpoint is not connected
 Number of entries: -
 
-Brick 81.169.200.64:/mnt/gluster-brick/swarm-data
+Brick 203.0.113.3:/mnt/gluster-brick/swarm-data
 Number of entries: 0
 EOF
   ;;
@@ -312,31 +315,31 @@ EOF
     cat <<'EOF'
 Client connections for volume swarm-data
 ----------------------------------------------
-Brick : 81.169.246.233:/mnt/gluster-brick/swarm-data
+Brick : 192.0.2.1:/mnt/gluster-brick/swarm-data
 Clients connected : 6
 Hostname                                               BytesRead    BytesWritten       OpVersion
 --------                                               ---------    ------------       ---------
-81.169.246.233:49147                                   1234         5678               110000
+192.0.2.1:49147                                   1234         5678               110000
 ----------------------------------------------
-Brick : 85.214.252.63:/mnt/gluster-brick/swarm-data
+Brick : 198.51.100.2:/mnt/gluster-brick/swarm-data
 Clients connected : 6
 Hostname                                               BytesRead    BytesWritten       OpVersion
 ----------------------------------------------
-Brick : 81.169.200.64:/mnt/gluster-brick/swarm-data
+Brick : 203.0.113.3:/mnt/gluster-brick/swarm-data
 Clients connected : 4
 Hostname                                               BytesRead    BytesWritten       OpVersion
 ----------------------------------------------
 EOF
   ;;
   "volume heal info") cat <<'EOF'
-Brick 81.169.246.233:/mnt/gluster-brick/swarm-data
+Brick 192.0.2.1:/mnt/gluster-brick/swarm-data
 Status: Connected
 Total Number of entries: 3
 Number of entries in heal pending: 3
 Number of entries in split-brain: 1
 Number of entries possibly healing: 0
 
-Brick 85.214.252.63:/mnt/gluster-brick/swarm-data
+Brick 198.51.100.2:/mnt/gluster-brick/swarm-data
 Status: Transport endpoint is not connected
 Total Number of entries: -
 Number of entries in heal pending: -
@@ -358,6 +361,7 @@ esac
 """
 
 
+@needs_script
 def test_status_script_dry_run(tmp_path: Path) -> None:
     bin_ = tmp_path / "bin"
     bin_.mkdir()
@@ -389,12 +393,12 @@ def test_status_script_dry_run(tmp_path: Path) -> None:
     assert g["heal_pending"] == 3 and g["split_brain"] == 1 and g["bricks_down"] == 1
     v = g["volumes"]["swarm-data"]
     # heal-count: a brick that does not answer makes the total unknown, not zero.
-    assert v["heal_count_by_brick"]["81.169.246.233:/mnt/gluster-brick/swarm-data"] == 3
-    assert v["heal_count_by_brick"]["85.214.252.63:/mnt/gluster-brick/swarm-data"] is None
+    assert v["heal_count_by_brick"]["192.0.2.1:/mnt/gluster-brick/swarm-data"] == 3
+    assert v["heal_count_by_brick"]["198.51.100.2:/mnt/gluster-brick/swarm-data"] is None
     assert v["heal_count"] is None and g["heal_count"] is None
     # clients: the first call hit the volume lock and was retried.
     assert (tmp_path / "state" / "clients-calls").read_text().strip() == "2"
-    assert v["clients_by_brick"]["81.169.200.64:/mnt/gluster-brick/swarm-data"] == 4
+    assert v["clients_by_brick"]["203.0.113.3:/mnt/gluster-brick/swarm-data"] == 4
     assert g["clients_min"] == 4 and g["bricks_total"] == 3
     gm = s["gluster_mount"]
     assert gm["path"] == str(tmp_path) and gm["mounted"] is False and gm["log_present"]
@@ -410,6 +414,7 @@ def test_status_script_dry_run(tmp_path: Path) -> None:
     assert not list(out.parent.glob(".status.json.tmp.*"))
 
 
+@needs_script
 def test_status_script_lock_is_not_in_a_world_writable_dir() -> None:
     """Root's lock in /run/lock (1777) could be pre-created and held by any local user,
     which would stop every run; the default must sit in a root-only directory."""

@@ -1,6 +1,7 @@
 name: CI
 
-# Lint, catalogue validation, the offline test suite and two leak scans. Runs on pull
+# Lint and the offline test suite. The catalogue lives in a private repository, which runs
+# the catalogue-bound tests and validation against this code. Runs on pull
 # requests and is called by docker.yml before any image is pushed, so main is tested
 # once per push, not twice. Every action is pinned to a full commit SHA.
 on:
@@ -37,32 +38,8 @@ jobs:
           pip install --no-deps -e .
           pip install --require-hashes --no-deps -r requirements-dev.lock
 
-      - name: Catalogue (doctor)
-        run: tgx-monitor doctor
-
       - name: Lint
         run: ruff check src tests scripts
-
-      # Belt and braces next to doctor's own leak rules: a plain grep that does not
-      # depend on the code it is guarding. The catalogue is public. Only file names
-      # are printed: this log is public too, and must not repeat what it found.
-      - name: Leak grep of catalogue/
-        run: |
-          bad=0
-          ok_ips='^(81\.169\.246\.233|85\.214\.252\.63|1\.1\.1\.1|9\.9\.9\.9|8\.8\.8\.8|127\.0\.0\.1)$'
-          scan() {  # $1 = what, $2 = extended regex
-            files=$(grep -rlE "$2" catalogue/ --exclude-dir=private || true)
-            if [ -n "$files" ]; then echo "::error::$1 in: $(echo "$files" | tr '\n' ' ')"; bad=1; fi
-          }
-          scan "e-mail address" '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}'
-          scan "host path" '/mnt/|/home/|/run/secrets|/var/run/'
-          # Open holes belong in the private config, never in a public file.
-          scan "open-hole wording" '[Oo]pen hole|[Mm]oved to (the )?private config'
-          scan "credential-shaped string" 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|hooks\.slack\.com/services|hc-ping\.com/|xox[abposr]-|PRIVATE KEY'
-          n=$(grep -rhoE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' catalogue/ --exclude-dir=private \
-              | grep -cvE "$ok_ips" || true)
-          if [ "${n:-0}" -gt 0 ]; then echo "::error::$n IP address(es) other than the node addresses in catalogue/"; bad=1; fi
-          exit $bad
 
       # No network: every HTTP call replays a recorded fixture or fails, so a red run
       # is always our bug and never an upstream outage.

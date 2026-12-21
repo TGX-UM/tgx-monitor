@@ -1,6 +1,6 @@
 name: Browser checks
 
-# Renders the JS-heavy pages in catalogue/browser.yaml with Playwright every 2 h and
+# Renders the JS-heavy pages in scripts/browser.yaml with Playwright every 2 h and
 # commits browser/latest.json to the orphan branch `history`, where core's
 # browser_artifact checks read it. Chromium never runs on the cluster.
 on:

@@ -4,7 +4,7 @@ name: Re-lock Python dependencies
 # them with uv, keeping the two-week rule (--exclude-newer = 14 days ago), and opens a
 # pull request when anything changed. The new packages are installed and tested in a
 # job with a read-only token; only the second job, which runs no package code, may
-# write a branch and open the PR. Merging never deploys (DEPLOY.md names exact images).
+# write a branch and open the PR. Merging never deploys.
 on:
   schedule:
     - cron: "0 5 1 * *"

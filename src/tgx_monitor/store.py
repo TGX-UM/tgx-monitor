@@ -1,6 +1,6 @@
 """SQLite state, one writer.
 
-The database lives on GlusterFS (``/mnt/gluster/docker/tgx-monitor/data``), a FUSE
+The database lives on GlusterFS (a bind mount), a FUSE
 filesystem. Two rules follow and are not negotiable:
 
 * ``journal_mode=TRUNCATE``, never WAL. WAL needs a shared-memory file that network
