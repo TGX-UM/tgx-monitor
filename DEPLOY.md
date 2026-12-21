@@ -183,14 +183,16 @@ the secret in `stack.yml` in a commit, or recreate `tgxmon_smtp` from the new va
 
 ```bash
 ssh tgx1
-git clone https://github.com/TGX-UM/tgx-monitor.git ~/tgx-monitor   # later: git pull
-cd ~/tgx-monitor
+# first time: git clone https://github.com/TGX-UM/tgx-monitor.git /mnt/gluster/docker/tgx-monitor/deploy
+cd /mnt/gluster/docker/tgx-monitor/deploy && git pull
 SHA=<7-char sha of the commit to deploy>   # git rev-parse --short=7 origin/main
-sed -i "s|ghcr.io/tgx-um/tgx-monitor:latest|ghcr.io/tgx-um/tgx-monitor:sha-${SHA}|" stack.yml
+export TGXMON_IMAGE=ghcr.io/tgx-um/tgx-monitor:sha-${SHA}
 ```
 
 Deploying a sha tag rather than `:latest` means `docker service inspect` always says
-which commit runs. The clone is needed only for `stack.yml`; nothing is built here.
+which commit runs. The clone is needed only for `stack.yml`; nothing is built here. Like
+every stack on the cluster, it lives on Gluster under `/mnt/gluster/docker/<stack>/deploy/`
+(group `docker`): deploy from there only, never from a copy in a home folder or `/tmp`.
 
 ## 5. First deploy: shadow mode, no Traefik routers
 
@@ -282,8 +284,8 @@ change `traefik.enable=false` to `true` for **both** `core` and `public` in `sta
 in a commit on `main` (so the next deploy does not undo it), then on tgx1:
 
 ```bash
-cd ~/tgx-monitor && git pull && sed -i "s|tgx-monitor:latest|tgx-monitor:sha-${SHA}|" stack.yml
-docker stack deploy -c stack.yml tgx-monitor
+cd /mnt/gluster/docker/tgx-monitor/deploy && git pull
+TGXMON_IMAGE=ghcr.io/tgx-um/tgx-monitor:sha-${SHA} docker stack deploy -c stack.yml tgx-monitor
 curl -sI https://status.bigcat-bioinformatics.org/ | head -1           # 200 (after the first snapshot)
 curl -s  https://status.bigcat-bioinformatics.org/status.json | head -c 300
 curl -sI https://monitor.bigcat-bioinformatics.org/login | head -1     # 200

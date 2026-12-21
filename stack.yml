@@ -119,6 +119,10 @@ services:
     # Time for the outbox dispatcher to finish a send and SQLite to close cleanly.
     stop_grace_period: 30s
     deploy:
+      # Keeps the SQLite file on a node with a Gluster brick (tgx1-3), never on tgx4.
+      placement:
+        constraints:
+          - node.labels.gluster.brick == true
       replicas: 1
       # dnsrr: the name tgx-monitor_core resolves to the task's own IP, which is the
       # source address the socket proxy sees and checks with -allowfrom. Traefik
