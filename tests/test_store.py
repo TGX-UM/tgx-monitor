@@ -185,9 +185,9 @@ def test_prune_runs_in_short_transactions_and_keeps_what_it_committed(store, mon
     txs.clear()
     assert store.rollup_and_prune(NOW, batch=2, pause=0)["results"] == 3
     assert store.one("SELECT COUNT(*) AS n FROM results")["n"] == 0
-    # per rollup day 24 hourly (12:00 today: 13) + 1 daily, 2 results batches, then one
+    # no rollup writes (the rollup days have no results), 2 results batches, then one
     # each for metrics, evidence and rollup_hourly
-    assert len(txs) == (25 + 25 + 14) + 2 + 3
+    assert len(txs) == 2 + 3
 
 
 def test_rollup_counts_whole_days_and_catches_up_missed_nights(store):
@@ -206,6 +206,139 @@ def test_rollup_counts_whole_days_and_catches_up_missed_nights(store):
     store.rollup_and_prune(night, since=dt.datetime(2026, 11, 4, tzinfo=dt.UTC), pause=0)
     days = {r["day"]: r["n"] for r in store.query("SELECT day, n FROM rollup_daily")}
     assert days == {f"2026-11-{d:02d}": 3 for d in range(5, 11)}
+
+
+def _sql_rollup(store, day):
+    """What the SQL rollup of #63 wrote, as the reference."""
+    hourly = {(r["probe_id"], r["hour"]): (r["n"], r["ok"], r["failed"], r["unknown"],
+                                          r["p50_ms"])
+              for r in store.query(
+                  "SELECT probe_id, substr(started_at,1,13) AS hour, COUNT(*) AS n, "
+                  "SUM(status='ok') AS ok, SUM(status='failed') AS failed, "
+                  "SUM(status='unknown') AS unknown, AVG(duration_ms) AS p50_ms "
+                  "FROM results WHERE substr(started_at,1,10)=? GROUP BY 1, 2", (day,))}
+    daily = {}
+    for (p, _), (n, ok, failed, unknown, ms) in hourly.items():
+        d = daily.setdefault(p, [0, 0, 0, 0, None])
+        d[0] += n; d[1] += ok; d[2] += failed; d[3] += unknown  # noqa: E702
+        if ms is not None:
+            d[4] = (d[4] or 0) + ms * n
+    return hourly, {p: (d[0], d[1], d[2], d[3], None if d[4] is None else d[4] / d[0])
+                    for p, d in daily.items()}
+
+
+def test_rollup_matches_the_sql_rollup(store):
+    # 2026-12-20: the rollup is now added up in Python and written by probe; the numbers
+    # must be what the SQL rollup wrote, NULL durations included.
+    day = dt.datetime(2026, 11, 10, tzinfo=dt.UTC)
+    statuses = ("ok", "failed", "unknown", "ok")
+    with store.transaction() as db:
+        for i in range(300):
+            at = day + dt.timedelta(minutes=7 * i)
+            if at.date() != day.date():
+                break
+            db.execute("INSERT INTO results(probe_id,check_id,target_id,via,status,started_at,"
+                       "duration_ms) VALUES(?,'c','t','public',?,?,?)",
+                       (f"p{i % 5}", statuses[i % 4], iso(at),
+                        None if i % 3 == 0 else float(i)))
+    store.rollup_and_prune(dt.datetime(2026, 11, 11, 1, 20, tzinfo=dt.UTC), pause=0)
+    hourly, daily = _sql_rollup(store, "2026-11-10")
+    got_h = {(r["probe_id"], r["hour"]): (r["n"], r["ok"], r["failed"], r["unknown"],
+                                         r["p50_ms"])
+             for r in store.query("SELECT * FROM rollup_hourly")}
+    got_d = {r["probe_id"]: (r["n"], r["ok"], r["failed"], r["unknown"], r["p50_ms"])
+             for r in store.query("SELECT * FROM rollup_daily")}
+    assert got_h.keys() == hourly.keys()
+    for k, v in hourly.items():
+        assert got_h[k][:4] == v[:4]
+        assert got_h[k][4] == pytest.approx(v[4])
+    assert got_d.keys() == daily.keys()
+    for k, v in daily.items():
+        assert got_d[k][:4] == v[:4]
+        assert got_d[k][4] == pytest.approx(v[4])
+
+
+def test_rollup_writes_by_probe_a_whole_day_at_a_time(store, monkeypatch):
+    # An hourly rollup replaced a row on every probe's index page, every hour: several
+    # MB per transaction on Gluster (2026-12-20). Now one write per chunk of probes per day.
+    import tgx_monitor.store as St
+
+    monkeypatch.setattr(St, "ROLLUP_CHUNK", 4)
+    day = dt.datetime(2026, 11, 10, tzinfo=dt.UTC)
+    with store.transaction() as db:
+        for h in range(24):
+            for p in range(10):
+                db.execute("INSERT INTO results(probe_id,check_id,target_id,via,status,"
+                           "started_at) VALUES(?,'c','t','public','ok',?)",
+                           (f"p{p}", iso(day + dt.timedelta(hours=h, minutes=p))))
+    txs = []
+    real = store.transaction
+    monkeypatch.setattr(store, "transaction", lambda: txs.append(1) or real())
+    monkeypatch.setattr(store, "_delete_batched", lambda *a: 0)
+    store.rollup_and_prune(dt.datetime(2026, 11, 11, 1, 20, tzinfo=dt.UTC), pause=0)
+    assert len(txs) == 3  # 10 probes in chunks of 4; the empty days write nothing
+    assert store.one("SELECT COUNT(*) AS n FROM rollup_hourly")["n"] == 240
+
+
+def test_a_killed_rollup_resumes_after_the_last_complete_day(store, monkeypatch):
+    # 2026-12-17..20: every restart rolled up 15 Dec onward again and was killed again
+    # before reaching the deletes or the backup. Complete days are now recorded.
+    for d in range(10, 15):
+        store.save_result(result(at=dt.datetime(2026, 11, d, 6, tzinfo=dt.UTC)), "p", "public")
+    night = dt.datetime(2026, 11, 15, 1, 20, tzinfo=dt.UTC)
+    since = dt.datetime(2026, 11, 9, tzinfo=dt.UTC)
+    real = store._rollup_day
+    done = []
+
+    def killed_on_the_13th(day, *a):
+        if day == dt.date(2026, 11, 13):
+            raise KeyboardInterrupt
+        done.append(day)
+        return real(day, *a)
+
+    monkeypatch.setattr(store, "_rollup_day", killed_on_the_13th)
+    with pytest.raises(KeyboardInterrupt):
+        store.rollup_and_prune(night, since=since, pause=0)
+    assert store.get_meta("rollup_span") == "2026-11-09/2026-11-12"
+    monkeypatch.setattr(store, "_rollup_day", lambda day, *a: done.append(day) or real(day, *a))
+    done.clear()
+    store.rollup_and_prune(night, since=since, pause=0)
+    assert done == [dt.date(2026, 11, 13), dt.date(2026, 11, 14), dt.date(2026, 11, 15)]
+    assert store.get_meta("rollup_span") == "2026-11-09/2026-11-14"  # the 15th is not over
+    days = {r["day"]: r["n"] for r in store.query("SELECT day, n FROM rollup_daily")}
+    assert days == {f"2026-11-{d}": 1 for d in range(10, 15)}
+    # A window reaching further back than the span starts over from its own first day.
+    done.clear()
+    store.rollup_and_prune(night, since=dt.datetime(2026, 11, 5, tzinfo=dt.UTC), pause=0)
+    assert done[0] == dt.date(2026, 11, 5)
+    assert store.get_meta("rollup_span") == "2026-11-05/2026-11-14"
+
+
+def test_pacer_shrinks_slow_steps_and_frees_the_lock_as_long_as_it_held_it(monkeypatch):
+    from tgx_monitor import store as St
+
+    clock = [0.0]
+    slept = []
+    monkeypatch.setattr(St.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(St.time, "sleep", lambda s: slept.append(s))
+    pacer = St._Pacer(2000, 0.05, lo=62, hi=2000)
+
+    def step(seconds):
+        def fn(size):
+            clock[0] += seconds
+            return size
+        return pacer.step(fn)
+
+    assert step(3.0) == 2000 and pacer.size == 1000  # held 3 s: halve
+    assert slept[-1] == 3.0                           # and stay off as long
+    step(1.5)
+    assert pacer.size == 500
+    step(0.1)
+    assert pacer.size == 1000 and slept[-1] == pytest.approx(0.1)  # fast: grow again
+    for _ in range(10):
+        step(5.0)
+    assert pacer.size == 62                           # never below lo
+    assert pacer.longest == pytest.approx(5.0)
 
 
 def test_failed_commit_leaves_no_open_transaction(store):
