@@ -291,7 +291,10 @@ def render(channel: str, event: str, ctx: dict[str, Any]) -> dict[str, Any]:
         "retired": f"No longer monitored as of {stamp(now)} (removed from the catalogue); "
                    "closing without a recovery.",
     }[event]
-    if mentions:
+    # The daily reminder mentions nobody: everyone cc'd on the issue is subscribed and still
+    # gets it, and a mention would re-subscribe someone who chose to unsubscribe. Escalations,
+    # updates and reopens still mention.
+    if mentions and event != "reminder":
         comment += f"\n\ncc {mentions}"
     out.update(action="close" if event in ("close", "retired") else "comment",
                comment=comment)

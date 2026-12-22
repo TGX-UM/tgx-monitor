@@ -218,6 +218,12 @@ async def test_reminder_and_escalation(world: World) -> None:
     w.clock.advance(hours=22)
     w.engine.tick()
     assert {r["channel"] for r in w.rows(event="reminder")} == {"github", "slack"}
+    await w.dispatch()
+    comments = [m.payload.get("comment", "") for m in w.channels["github"].sent]
+    escalation = next(c for c in comments if "escalating" in c)
+    reminder = next(c for c in comments if c.startswith("Still failing"))
+    assert "cc @egonw" in escalation
+    assert "@" not in reminder, "reminders mention nobody: subscribers get them anyway"
 
 
 async def test_ack_prevents_escalation(world: World) -> None:
