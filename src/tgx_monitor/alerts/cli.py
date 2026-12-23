@@ -4,6 +4,8 @@
     test-incident --break | --fix
     silence add TARGET [--check ID] --reason TEXT --until 2h|ISO --who H
     silence list | silence rm ID --who H
+    pause add TARGET [--check ID] --reason TEXT --until 2h|ISO --who H
+    pause list | pause rm ID --who H   (core picks a change up within 30 s)
     ack INCIDENT (id or key) --who H
     outbox [--dead | --sent] [--limit N]
 
@@ -87,6 +89,31 @@ def cmd_silence(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pause(args: argparse.Namespace) -> int:
+    from .engine import add_pause, end_pause, list_pauses
+
+    store = _store(args)
+    if args.action == "add":
+        if not (args.target and args.reason and args.until and args.who):
+            print("pause add needs TARGET --reason --until --who")
+            return 2
+        pid = add_pause(store, args.target, args.reason, _until(args.until), args.who,
+                        check_id=args.check)
+        print(f"pause {pid} added (core stops the check within 30 s)")
+    elif args.action == "rm":
+        if not (args.target and args.who):
+            print("pause rm needs ID --who")
+            return 2
+        ok = end_pause(store, int(args.target), args.who)
+        print("ended" if ok else "no such active pause")
+        return 0 if ok else 1
+    else:
+        for s in list_pauses(store):
+            print(f"{s['id']:>4}  {s['target_id']}/{s['check_id'] or '*'}  until {s['until']}  "
+                  f"by {s['created_by']}: {s['reason']}")
+    return 0
+
+
 def cmd_ack(args: argparse.Namespace) -> int:
     from .engine import ack_incident
 
@@ -128,6 +155,14 @@ def add_commands(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-
     p = parser("silence", "add, list or remove silences", cmd_silence)
     p.add_argument("action", choices=["add", "list", "rm"])
     p.add_argument("target", nargs="?", help="target id (add) or silence id (rm)")
+    p.add_argument("--check")
+    p.add_argument("--reason")
+    p.add_argument("--until", help="a duration (2h, 3d) or an ISO timestamp (UTC)")
+    p.add_argument("--who")
+
+    p = parser("pause", "add, list or end pauses (a paused check does not run)", cmd_pause)
+    p.add_argument("action", choices=["add", "list", "rm"])
+    p.add_argument("target", nargs="?", help="target id (add) or pause id (rm)")
     p.add_argument("--check")
     p.add_argument("--reason")
     p.add_argument("--until", help="a duration (2h, 3d) or an ISO timestamp (UTC)")

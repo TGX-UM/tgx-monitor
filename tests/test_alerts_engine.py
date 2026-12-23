@@ -205,6 +205,44 @@ async def test_silence_and_known_issue(world: World) -> None:
     assert w.rows(event="open"), "silence expired while still failing: alerts at once"
 
 
+async def test_pause_holds_alerts_and_tells_the_scheduler(world: World) -> None:
+    w = world
+    until = w.clock() + dt.timedelta(hours=1)
+    E.add_pause(w.store, "app-a", "upstream maintenance", until, "egonw", now=w.clock())
+    _fail_until_open(w, LEAF, 5)
+    assert not w.incidents()
+    view = w.engine.view()
+    assert view["app-a-home@tgx1"]["state"] == "PAUSED"
+    expected = {pid for pid, _v, t, _c in w.engine.catalogue.probes() if t.id == "app-a"}
+    paused = E.paused_probe_ids(w.engine.catalogue, E.list_pauses(w.store, w.clock()))
+    assert paused == expected and "app-a-home@public" in paused
+    # A silence and a pause on the same target: the pause wins (the check is not running).
+    E.add_silence(w.store, "app-a", "x", until, "egonw", now=w.clock())
+    assert w.engine.view()["app-a-home@tgx1"]["state"] == "PAUSED"
+    w.clock.advance(hours=1)
+    assert not E.paused_probe_ids(w.engine.catalogue, E.list_pauses(w.store, w.clock()))
+
+
+async def test_pausing_an_announced_incident_keeps_it_open_and_quiet(world: World) -> None:
+    w = world
+    _fail_until_open(w, LEAF, 4)
+    assert w.rows(event="open")
+    pause = E.add_pause(w.store, "app-a", "upstream maintenance",
+                        w.clock() + dt.timedelta(days=3), "marvinm2", now=w.clock())
+    w.clock.advance(hours=25)
+    w.engine.tick()
+    assert w.incidents(), "a pause does not close the issue: nothing recovered"
+    assert not w.rows(event="reminder") and not w.rows(event="escalate")
+    assert not w.rows(event="close")
+    assert E.end_pause(w.store, pause, "marvinm2", now=w.clock())
+    assert not E.end_pause(w.store, pause, "marvinm2", now=w.clock()), "already ended"
+    acts = [r["action"] for r in w.store.query("SELECT action FROM audit ORDER BY id")]
+    assert acts[-2:] == ["pause", "resume"]
+    w.cycle()
+    w.cycle()
+    assert not w.incidents(), "after the pause, two passes recover it as usual"
+
+
 async def test_reminder_and_escalation(world: World) -> None:
     w = world
     _fail_until_open(w, LEAF, 4)

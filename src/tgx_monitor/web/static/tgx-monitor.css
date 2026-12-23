@@ -105,6 +105,7 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .st--down { color: var(--down); }
 .st--maintenance { color: var(--maint); }
 .st--unknown { color: var(--muted); border-style: dashed; }
+.st--paused { color: var(--muted); }
 .counts { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; list-style: none; padding: 0; margin: 0 0 1rem; }
 
 /* Strips: freshness and messages, as in tgx-outputs. */
@@ -142,6 +143,10 @@ fieldset { border: 1px solid var(--line); border-radius: .4rem; margin: .4rem 0;
 .btn { font: inherit; font-weight: 600; cursor: pointer; padding: .4rem 1rem; border-radius: .3rem; border: 1px solid var(--tgx-navy); background: var(--tgx-navy); color: #fff; justify-self: start; margin-top: .6rem; }
 .btn:hover { background: #123a63; }
 .btn--ghost { background: transparent; border-color: currentColor; color: inherit; margin: 0; padding: .15rem .6rem; font-weight: 400; }
+.ctl__btns { display: flex; gap: .6rem; margin: 0; }
+.ctl__btns .btn { margin-top: .4rem; }
+.ctl-box { margin: 1rem 0; }
+.ctl-box > summary { cursor: pointer; font-weight: 600; }
 
 /* Public service list and 90-day bars. */
 .svc { list-style: none; padding: 0; margin: 0; display: grid; gap: .8rem; }

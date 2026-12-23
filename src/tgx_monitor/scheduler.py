@@ -57,6 +57,7 @@ class Scheduler:
     on_tick: Callable[[], None] | None = None  # persists liveness (store meta last_tick)
     max_concurrency: int = 20
     slots: dict[str, ProbeSlot] = field(default_factory=dict)
+    paused: set[str] = field(default_factory=set)  # probe ids not to run (UI pauses)
     last_tick: dt.datetime | None = None
     last_full_cycle: dt.datetime | None = None
     _sem: asyncio.Semaphore | None = None
@@ -75,6 +76,19 @@ class Scheduler:
             due = old.next_due if old else loop_now + _jitter(pid, c.interval_s)
             fresh[pid] = ProbeSlot(pid, via, t, c, due)
         self.slots = fresh
+
+    def set_paused(self, probe_ids: set[str]) -> None:
+        """Replace the set of paused probes. A probe that leaves it is due at once, so a
+        resumed check replaces its stale state with a fresh result within a second."""
+        resumed = self.paused - probe_ids
+        if resumed:
+            now = asyncio.get_event_loop().time() if self._running_loop() else 0.0
+            for pid in resumed:
+                slot = self.slots.get(pid)
+                if slot is not None and not slot.running:
+                    slot.next_due = slot.regular_due = now
+                    slot.retry_pending = False
+        self.paused = set(probe_ids)
 
     @staticmethod
     def _running_loop() -> bool:
@@ -131,7 +145,7 @@ class Scheduler:
                 except Exception:  # noqa: BLE001
                     log.exception("on_tick failed")
             for slot in self.slots.values():
-                if slot.running or now < slot.next_due:
+                if slot.running or now < slot.next_due or slot.probe_id in self.paused:
                     continue
                 slot.running = True
                 if slot.retry_pending:

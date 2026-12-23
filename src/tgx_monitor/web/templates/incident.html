@@ -1,5 +1,5 @@
 {% extends "private.html" %}
-{% from "_macros.html" import ts, result_glyph %}
+{% from "_macros.html" import ts, result_glyph, control_form, control_list %}
 {% block main %}
 <p>Target <a href="/target/{{ inc.target_id }}">{{ inc.target_id }}</a> · {{ inc.severity }}{% if inc.private %} (private){% endif %}
  · opened {{ ts(inc.opened_at) }} · {% if inc.closed_at %}closed {{ ts(inc.closed_at) }}{% else %}open{% endif %}
@@ -18,5 +18,12 @@
 </tbody></table></div>
 <p class="muted">Open a check for every assertion with what was expected and what was found, and a command to repeat it by hand.</p>
 {% else %}<p class="muted">None.</p>{% endif %}
+{% if controls %}<h2>Silenced or paused</h2>
+{{ control_list(controls, csrf, path, role) }}{% endif %}
+{% if target and not inc.closed_at and role and role.may_change(target.id) %}
+<details class="ctl-box"><summary>Silence or pause {{ target.name }}</summary>
+{{ control_form(csrf, path, target=target.id, checks=target.checks) }}
+</details>
+{% endif %}
 {% if inc.blocked %}<h2>Held back by this incident</h2><p>{% for b in inc.blocked %}<a href="/target/{{ b }}">{{ b }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% endblock %}

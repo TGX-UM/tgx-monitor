@@ -30,5 +30,5 @@
 <ul>{% for w in m.windows %}<li><time datetime="{{ w.start.isoformat() }}">{{ w.start.strftime("%a %d %b %H:%M") }}</time>–{{ w.end.strftime("%H:%M") }} UTC: {{ w.describe }} <span class="muted">({{ w.targets|join(", ") }})</span></li>{% endfor %}</ul>
 {% else %}<p class="muted">None scheduled.</p>{% endif %}
 </section>
-<p class="muted small">States: {% for k in ["operational", "degraded", "down", "maintenance", "unknown"] %}{{ pill(k) }} {% endfor %}. Bars: one per day, full height when all checks passed, shorter when they did not; hover a bar for its figure.</p>
+<p class="muted small">States: {% for k in ["operational", "degraded", "down", "maintenance", "paused", "unknown"] %}{{ pill(k) }} {% endfor %}. Bars: one per day, full height when all checks passed, shorter when they did not; hover a bar for its figure.</p>
 {% endblock %}

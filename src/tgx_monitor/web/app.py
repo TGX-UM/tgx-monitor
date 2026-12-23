@@ -66,9 +66,12 @@ BACKUP_KINDS = {"file_age", "sqlite_backup", "restore_marker"}
 NODE_KINDS = {"host", "swarm"}
 EVIDENCE_CAP = 65536
 _JOB_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
+MAX_CONTROL_DAYS = 90  # silences and pauses from the UI; longer is a known issue in git
+CONTROL_TABLES = {"silence": "silences", "pause": "pauses"}
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SECRET_NAME = re.compile(r"(?i)(auth|cookie|token|secret|pass|key|credential)")
 NAV = [("/", "Overview"), ("/incidents", "Incidents"), ("/outbox", "Outbox"),
-       ("/silences", "Silences"), ("/known-issues", "Known issues"),
+       ("/silences", "Silences & pauses"), ("/known-issues", "Known issues"),
        ("/catalogue", "Catalogue"), ("/cron", "Cron"), ("/backups", "Backups"),
        ("/nodes", "Nodes"), ("/test-alert", "Test alert")]
 
@@ -165,8 +168,26 @@ def _overview(store: Store, cat: Catalogue, now: dt.datetime) -> dict[str, Any]:
     counts: dict[str, int] = {}
     for s in states.values():
         counts[s["state"]] = counts.get(s["state"], 0) + 1
+    controls = _active_controls(store, now)
     return {"groups": groups, "counts": counts, "incidents": _open_incidents(store),
-            "problems": len(cat.problems)}
+            "problems": len(cat.problems),
+            "n_paused": sum(1 for r in controls if r["kind"] == "pause"),
+            "n_silenced": sum(1 for r in controls if r["kind"] == "silence")}
+
+
+def _active_controls(store: Store, now: dt.datetime, target_id: str | None = None,
+                     check_id: str | None = None) -> list[dict[str, Any]]:
+    """Active silences and pauses (``kind`` says which), soonest end first. With a target:
+    those on it; with a check too: those covering that check (or the whole target)."""
+    out: list[dict[str, Any]] = []
+    for kind, table in CONTROL_TABLES.items():
+        q, args = f"SELECT * FROM {table} WHERE until > ?", [iso(now)]
+        if target_id is not None:
+            q, args = q + " AND target_id = ?", [*args, target_id]
+        if check_id is not None:
+            q, args = q + " AND (check_id IS NULL OR check_id = ?)", [*args, check_id]
+        out += [{**r, "kind": kind} for r in store.query(q, args)]
+    return sorted(out, key=lambda r: r["until"])
 
 
 def _open_incidents(store: Store) -> list[dict[str, Any]]:
@@ -194,6 +215,7 @@ def _target(store: Store, cat: Catalogue, now: dt.datetime, tid: str) -> dict[st
             probes.append({"pid": pid, "via": via, "check": c, "view": v})
     people = cat.owners.people if cat.owners else {}
     return {"t": t, "state": s[tid]["state"], "window": s[tid]["window"], "probes": probes,
+            "controls": _active_controls(store, now, tid),
             "owners": [(h, people.get(h, {}).get("name", h)) for h in t.owners],
             "ancestors": [(a, s[a]["state"] if a in s else "unknown") for a in cat.ancestors(tid)],
             "incidents": store.query("SELECT * FROM incidents WHERE target_id=? "
@@ -214,7 +236,7 @@ def _probe(cat: Catalogue, pid: str) -> tuple[str, Target, Check] | None:
 
 def _check(store: Store, cat: Catalogue, now: dt.datetime, pid: str) -> dict[str, Any]:
     via, t, c = _probe(cat, pid)  # type: ignore[misc]
-    view = S.probe_views(store, [pid])[pid]
+    view = S.probe_views(store, [pid], now, {pid: (t.id, c.id)})[pid]
     states = S.target_states(store, cat, now)
     last = store.one("SELECT * FROM results WHERE probe_id=? ORDER BY started_at DESC LIMIT 1",
                      (pid,))
@@ -248,9 +270,7 @@ def _check(store: Store, cat: Catalogue, now: dt.datetime, pid: str) -> dict[str
         "ancestors": ancestors,
         "blockers": [a for a, s in ancestors if s in ("down", "degraded")],
         "window": win, "next_window": min(nxt) if nxt else None,
-        "silences": store.query(
-            "SELECT * FROM silences WHERE target_id=? AND (check_id IS NULL OR check_id=?) "
-            "AND until > ? ORDER BY until", (t.id, c.id, iso(now))),
+        "controls": _active_controls(store, now, t.id, c.id),
         "known": [k for k in cat.known if k.target == t.id and k.check in (None, c.id)],
         "incidents": incidents, "deliveries": deliveries, "metric": metric,
         "history": store.query("SELECT id, status, warn, started_at, duration_ms, summary "
@@ -329,7 +349,8 @@ def _results_for(store: Store, cat: Catalogue, now: dt.datetime,
                  pick: Callable[[Target, Check], bool]) -> list[dict[str, Any]]:
     probes = [(pid, via, t, c) for t in cat.targets.values() for c in t.checks if pick(t, c)
               for pid, via in c.probe_ids()]
-    views = S.probe_views(store, [p[0] for p in probes])
+    views = S.probe_views(store, [p[0] for p in probes], now,
+                          {pid: (t.id, c.id) for pid, _via, t, c in probes})
     rows = []
     for pid, via, t, c in probes:
         last = views[pid]["last"]
@@ -368,7 +389,9 @@ def _incident(store: Store, cat: Catalogue, now: dt.datetime, key: str) -> dict[
                        "summary": (st or {}).get("summary") or "",
                        "status": (st or {}).get("status") or "unknown",
                        "at": (st or {}).get("started_at")})
-    return {"inc": row, "checks": checks}
+    return {"inc": row, "checks": checks,
+            "target": cat.targets.get(row["target_id"]),
+            "controls": _active_controls(store, now, row["target_id"])}
 
 
 def _outbox(store: Store, cat: Catalogue, now: dt.datetime) -> dict[str, Any]:
@@ -385,10 +408,13 @@ def _outbox(store: Store, cat: Catalogue, now: dt.datetime) -> dict[str, Any]:
 
 
 def _silences(store: Store, cat: Catalogue, now: dt.datetime) -> dict[str, Any]:
-    return {"active": store.query("SELECT * FROM silences WHERE until > ? ORDER BY until",
-                                  (iso(now),)),
-            "recent": store.query("SELECT * FROM silences WHERE until <= ? ORDER BY until DESC "
-                                  "LIMIT 20", (iso(now),))}
+    recent = [{**r, "kind": kind} for kind, table in CONTROL_TABLES.items()
+              for r in store.query(f"SELECT * FROM {table} WHERE until <= ? "
+                                   "ORDER BY until DESC LIMIT 20", (iso(now),))]
+    today = now.date().isoformat()
+    return {"active": _active_controls(store, now),
+            "known_active": [k for k in cat.known if str(k.until) >= today],
+            "recent": sorted(recent, key=lambda r: r["until"], reverse=True)[:20]}
 
 
 def _cron(store: Store, cat: Catalogue, now: dt.datetime) -> dict[str, Any]:
@@ -414,18 +440,38 @@ def _catalogue_view(store: Store, cat: Catalogue, now: dt.datetime) -> dict[str,
             "windows": list(cat.windows.values())}
 
 
-def parse_until(text: str, now: dt.datetime) -> dt.datetime:
-    """'2h' / '3d' or an ISO date-time (UTC); at most 30 days ahead."""
-    text = text.strip()
-    try:
-        until = now + dt.timedelta(seconds=parse_duration(text))
-    except ValueError:
-        until = S.parse_ts(text) or now
+def parse_until(text: str, now: dt.datetime, date: str = "") -> dt.datetime:
+    """'2h' / '3d' or an ISO date-time (UTC), or with ``date`` (YYYY-MM-DD, wins) the end
+    of that UTC day; at most :data:`MAX_CONTROL_DAYS` ahead."""
+    date, text = date.strip(), text.strip()
+    if date:
+        if not _DATE.match(date):
+            raise ValueError("give the date as YYYY-MM-DD")
+        try:
+            day = dt.date.fromisoformat(date)
+        except ValueError as exc:
+            raise ValueError("give the date as YYYY-MM-DD") from exc
+        until = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(), dt.UTC)
+    else:
+        try:
+            until = now + dt.timedelta(seconds=parse_duration(text))
+        except ValueError:
+            until = S.parse_ts(text) or now
     if until <= now:
         raise ValueError("until must be in the future")
-    if until > now + dt.timedelta(days=30):
-        raise ValueError("a silence may last at most 30 days; use known_issues.yaml for longer")
+    if until > now + dt.timedelta(days=MAX_CONTROL_DAYS):
+        raise ValueError(f"a silence or pause may last at most {MAX_CONTROL_DAYS} days; "
+                         "for longer, add a known issue in the config repo")
     return until
+
+
+def _safe_next(value: str, default: str = "/silences") -> str:
+    """Where to go after a form: a path on this site only (no //host, no scheme)."""
+    v = value.strip()
+    if (not v.startswith("/") or v.startswith("//") or "\\" in v
+            or any(ord(ch) < 32 for ch in v) or len(v) > 300):
+        return default
+    return v
 
 
 # --------------------------------------------------------------------------- routes
@@ -553,56 +599,96 @@ async def silences_page(request: Request, error: str | None = None, status: int 
     role: auth.Role = request.state.role
     cat = request.app.state.catalogue
     mine = [t for t in sorted(cat.targets.values(), key=lambda t: t.id) if role.may_change(t.id)]
-    return _page(request, "silences.html", status, title="Silences", targets=mine, error=error,
-                 **await _data(request, _silences))
+    return _page(request, "silences.html", status, title="Silences & pauses", targets=mine,
+                 error=error, **await _data(request, _silences))
 
 
-async def silence_create(request: Request) -> Response:
+async def control_create(request: Request) -> Response:
+    """Silence or pause a target or one of its checks (form field ``action``)."""
     st, role = request.app.state, request.state.role
     form = await _form(request)
+    action = form.get("action", "silence")
     tid, cid = form.get("target_id", ""), form.get("check_id", "").strip() or None
     reason = form.get("reason", "").strip()
+    if action not in CONTROL_TABLES:
+        return await silences_page(request, "Unknown action.", 400)
     if tid not in st.catalogue.targets:
         return await silences_page(request, "Unknown target.", 400)
     if not role.may_change(tid):
-        return await silences_page(request, "You may only silence targets you own.", 403)
-    if cid and cid not in {c.id for c in st.catalogue.targets[tid].checks}:
+        return await silences_page(request, "You may only silence or pause targets you own.",
+                                   403)
+    target = st.catalogue.targets[tid]
+    if cid and cid not in {c.id for c in target.checks}:
         return await silences_page(request, "That check does not belong to the target.", 400)
     if not reason or len(reason) > 500:
         return await silences_page(request, "Give a reason (at most 500 characters).", 400)
+    if action == "pause":
+        from ..alerts.engine import is_vantage
+
+        if any(is_vantage(c) for c in target.checks if cid in (None, c.id)):
+            return await silences_page(
+                request, "The monitor's own vantage check cannot be paused: without it the "
+                "monitor cannot tell an outage of its own network from one of the estate. "
+                "Silence it instead.", 400)
     now = st.settings.now()
     try:
-        until = parse_until(form.get("until", ""), now)
+        until = parse_until(form.get("until", ""), now, form.get("until_date", ""))
     except ValueError as exc:
         return await silences_page(request, str(exc), 400)
+    table = CONTROL_TABLES[action]
 
     def write() -> None:
-        st.store.execute("INSERT INTO silences(target_id,check_id,reason,created_by,created_at,"
+        st.store.execute(f"INSERT INTO {table}(target_id,check_id,reason,created_by,created_at,"
                          "until) VALUES(?,?,?,?,?,?)",
                          (tid, cid, reason, role.handle, iso(now), iso(until)))
-        st.store.audit(role.handle, "silence", f"{tid}/{cid or '*'} until {iso(until)}: {reason}")
+        st.store.audit(role.handle, action, f"{tid}/{cid or '*'} until {iso(until)}: {reason}")
 
     await run_in_threadpool(write)
-    return RedirectResponse("/silences", status_code=303)
+    if action == "pause":
+        await _refresh_pauses(request)
+    return RedirectResponse(_safe_next(form.get("next", "")), status_code=303)
 
 
-async def silence_end(request: Request) -> Response:
+async def control_end(request: Request) -> Response:
+    return await _end_control(request, request.path_params["kind"], request.path_params["cid"])
+
+
+async def silence_end(request: Request) -> Response:  # the old form's address
+    return await _end_control(request, "silence", request.path_params["sid"])
+
+
+async def _end_control(request: Request, kind: str, row_id: int) -> Response:
     st, role = request.app.state, request.state.role
-    await _form(request)
-    sid = request.path_params["sid"]
-    row = await run_in_threadpool(st.store.one, "SELECT * FROM silences WHERE id=?", (sid,))
+    form = await _form(request)  # CSRF first, before anything else is looked at
+    if kind not in CONTROL_TABLES:
+        return _not_found(request, "silence or pause")
+    table = CONTROL_TABLES[kind]
+    row = await run_in_threadpool(st.store.one, f"SELECT * FROM {table} WHERE id=?", (row_id,))
     if row is None:
-        return await silences_page(request, "No such silence.", 404)
+        return await silences_page(request, f"No such {kind}.", 404)
     if not role.may_change(row["target_id"]):
-        return await silences_page(request, "You may only end silences on your targets.", 403)
+        return await silences_page(request, f"You may only end a {kind} on your targets.", 403)
     now = iso(st.settings.now())
 
     def write() -> None:
-        st.store.execute("UPDATE silences SET until=? WHERE id=?", (now, sid))
-        st.store.audit(role.handle, "unsilence", f"silence {sid} on {row['target_id']}")
+        st.store.execute(f"UPDATE {table} SET until=? WHERE id=? AND until>?", (now, row_id, now))
+        st.store.audit(role.handle, "resume" if kind == "pause" else "unsilence",
+                       f"{kind} {row_id} on {row['target_id']}")
 
     await run_in_threadpool(write)
-    return RedirectResponse("/silences", status_code=303)
+    if kind == "pause":
+        await _refresh_pauses(request)
+    return RedirectResponse(_safe_next(form.get("next", "")), status_code=303)
+
+
+async def _refresh_pauses(request: Request) -> None:
+    """Tell the scheduler now rather than at its next 30 s refresh (core sets the hook)."""
+    hook = getattr(request.app.state, "refresh_pauses", None)
+    if hook is not None:
+        try:
+            await hook()
+        except Exception:  # noqa: BLE001 - the 30 s refresh catches up
+            log.exception("refreshing pauses failed")
 
 
 async def known_page(request: Request) -> Response:
@@ -730,8 +816,10 @@ def create_private_app(store: Store, catalogue: Catalogue, *,
         Route("/incidents/{key}", incident_page),
         Route("/outbox", outbox_page),
         Route("/silences", silences_page),
-        Route("/silences/new", silence_create, methods=["POST"]),
+        Route("/silences/new", control_create, methods=["POST"]),
         Route("/silences/{sid:int}/end", silence_end, methods=["POST"]),
+        Route("/controls/new", control_create, methods=["POST"]),
+        Route("/controls/{kind}/{cid:int}/end", control_end, methods=["POST"]),
         Route("/known-issues", known_page),
         Route("/catalogue", catalogue_page),
         Route("/cron", cron_page),
