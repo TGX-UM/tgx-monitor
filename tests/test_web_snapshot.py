@@ -65,6 +65,26 @@ def test_state_rules():
     assert S.classify({"state": "BLOCKED", "last": {"status": "ok"}}) == "ok"
     assert S.classify({"state": "OK", "last": {"status": "ok", "warn": 1}}) == "warn"
     assert S.classify({"state": "MAINTENANCE", "last": None}) == "maint"
+    assert S.classify({"state": "PAUSED", "last": {"status": "failed"}}) == "paused"
+    assert S.target_state(["paused", "paused"]) == "paused"
+    assert S.target_state(["paused", "fail"]) == "down", "paused checks are not judged"
+    assert S.target_state(["paused", "ok"]) == "operational"
+
+
+def test_paused_target_shows_paused_on_the_public_page(tmp_path):
+    cat = make_catalogue(tmp_path / "catalogue", plant="plain")
+    store = make_store(planted=False)
+    store.execute("INSERT INTO pauses(target_id,check_id,reason,created_by,created_at,until) "
+                  "VALUES('svc-a',NULL,'upstream maintenance','alice',?,?)",
+                  (NOW.isoformat(), (NOW + dt.timedelta(days=1)).isoformat()))
+    S.build_public(store, cat, tmp_path / "public", NOW)
+    cur = tmp_path / "public" / "current"
+    doc = json.loads((cur / "status.json").read_text())
+    assert doc["targets"][0]["state"] == "paused"
+    assert "Paused" in (cur / "index.html").read_text()
+    assert "upstream maintenance" not in (cur / "index.html").read_text()  # reasons stay private
+    store.execute("UPDATE pauses SET until=?", (NOW.isoformat(),))  # ended
+    assert S.target_states(store, cat, NOW)["svc-a"]["state"] == "degraded"
 
 
 def test_windows():

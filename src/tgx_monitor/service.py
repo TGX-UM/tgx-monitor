@@ -15,6 +15,8 @@ Wired here:
   nightly     rollups + retention, then an online backup into ``TGXMON_BACKUP_DIR``
               (its own task, the slow parts in a worker thread);
 * the private web app (uvicorn) on port 8000, in the same loop;
+* pauses set in the UI: every 30 s (and at once after a change in the UI) the scheduler
+  learns which probes not to run;
 * catalogue hot reload when any file under the catalogue changes (rejected, keeping the
   old one, if it does not validate -- a typo must never close every incident).
 
@@ -126,6 +128,7 @@ class Service:
         self._nightly_task: asyncio.Task[None] | None = None
         self._started_mono = time.monotonic()
         self._last_result_mono: float | None = None
+        self.web_app: Any = None
 
     # ------------------------------------------------------------------ callbacks
     def _on_result(self, probe_id: str, via: str, target: Any, check: Any, result: Any,
@@ -167,6 +170,7 @@ class Service:
         jobs: list[tuple[str, float, Any]] = [
             ("heartbeat", 15, self._heartbeat),
             ("reload", 30, self._maybe_reload),
+            ("pauses", 30, self.refresh_pauses),
             ("engine", 60, self._engine_tick),
             ("dispatch", 30, self.dispatcher.run_once),
             ("jobruns", 60, self._record_job_runs),
@@ -202,6 +206,15 @@ class Service:
             if took > 2:
                 log.warning("hook %s took %.1fs%s", name, took,
                             "" if name in threaded else " on the event loop")
+
+    def _paused_ids(self) -> set[str]:
+        from .alerts.engine import list_pauses, paused_probe_ids
+
+        return paused_probe_ids(self.catalogue, list_pauses(self.store, utcnow()))
+
+    async def refresh_pauses(self) -> None:
+        """Tell the scheduler which probes are paused (the read in a worker thread)."""
+        self.scheduler.set_paused(await asyncio.to_thread(self._paused_ids))
 
     def _heartbeat(self) -> None:
         from .agent import write_heartbeat
@@ -337,6 +350,9 @@ class Service:
             return
         self.catalogue = new
         self.scheduler.load(new)
+        self.scheduler.set_paused(self._paused_ids())  # probe ids may have changed
+        if self.web_app is not None:
+            self.web_app.state.catalogue = new  # the UI showed the boot catalogue until now
         log.info("catalogue reloaded: %s, %d probes", new.sha, len(self.scheduler.slots))
 
     # ------------------------------------------------------------------ run
@@ -360,6 +376,13 @@ class Service:
             base_url=env("TGXMON_PRIVATE_URL"),
             gh_client_id=env("TGXMON_GH_CLIENT_ID"),
             password_login=env("TGXMON_GITHUB_ONLY") != "1"))
+        if app is not None:
+            app.state.refresh_pauses = self.refresh_pauses
+            self.web_app = app
+        try:
+            await self.refresh_pauses()  # before the first tick: a paused probe never starts
+        except Exception:  # noqa: BLE001 - the 30 s hook retries; never stop core over it
+            log.exception("reading pauses at start failed")
         server = uvicorn.Server(uvicorn.Config(
             app, host="0.0.0.0", port=int(env("TGXMON_PORT", "8000")), log_level="warning",
             proxy_headers=False, access_log=False, lifespan="off"))

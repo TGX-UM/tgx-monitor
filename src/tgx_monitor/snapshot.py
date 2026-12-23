@@ -51,11 +51,12 @@ STATES: dict[str, dict[str, str]] = {
     "degraded": {"word": "Degraded", "glyph": "⚠"},
     "down": {"word": "Down", "glyph": "✕"},
     "maintenance": {"word": "Maintenance", "glyph": "⏸"},
+    "paused": {"word": "Paused", "glyph": "–"},
     "unknown": {"word": "Unknown", "glyph": "?"},
 }
 # Per-probe class -> the target-level state word it is shown with.
 CLASS_STATE = {"ok": "operational", "warn": "degraded", "fail": "down",
-               "maint": "maintenance", "unknown": "unknown"}
+               "maint": "maintenance", "paused": "paused", "unknown": "unknown"}
 SEVERITY_WORD = {"high": "critical", "critical": "critical", "medium": "warning",
                  "warning": "warning", "low": "info", "info": "info"}
 
@@ -113,9 +114,18 @@ def is_public(t: Target, c: Check | None = None) -> bool:
     return c.public if c.public is not None else True
 
 
-def probe_views(store: Store, probe_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
-    """probe_id -> its alert-engine state row plus the latest result, and a class."""
+def probe_views(store: Store, probe_ids: Iterable[str], now: dt.datetime | None = None,
+                refs: dict[str, tuple[str, str]] | None = None) -> dict[str, dict[str, Any]]:
+    """probe_id -> its alert-engine state row plus the latest result, and a class.
+
+    A probe paused in the UI shows state ``PAUSED`` whatever it last found: it is not
+    being looked at. ``refs`` maps probe ids to (target id, check id) for probes that
+    have never run (no state row to read them from)."""
+    from .model import utcnow
+
     states = {r["probe_id"]: r for r in store.query("SELECT * FROM probe_state")}
+    pauses = store.query("SELECT target_id, check_id FROM pauses WHERE until>?",
+                         (iso(now or utcnow()),))
     out: dict[str, dict[str, Any]] = {}
     cols = "id, status, warn, started_at, summary, duration_ms, config_sha"
     for pid in probe_ids:
@@ -126,8 +136,11 @@ def probe_views(store: Store, probe_ids: Iterable[str]) -> dict[str, dict[str, A
         if last is None:
             last = store.one(f"SELECT {cols} FROM results WHERE probe_id=? "
                              "ORDER BY started_at DESC LIMIT 1", (pid,))
-        view = {**st, "probe_id": pid, "state": str(st.get("state") or "UNKNOWN").upper(),
-                "last": last}
+        tid, cid = (refs or {}).get(pid) or (st.get("target_id"), st.get("check_id"))
+        paused = any(p["target_id"] == tid and (not p["check_id"] or p["check_id"] == cid)
+                     for p in pauses)
+        view = {**st, "probe_id": pid, "last": last, "health": st.get("state"),
+                "state": "PAUSED" if paused else str(st.get("state") or "UNKNOWN").upper()}
         view["cls"] = classify(view)
         out[pid] = view
     return out
@@ -142,6 +155,8 @@ def classify(view: dict[str, Any]) -> str:
     s = view.get("state", "UNKNOWN")
     last = view.get("last") or {}
     status = last.get("status")
+    if s == "PAUSED":
+        return "paused"
     if s == "MAINTENANCE":
         return "maint"
     if s in ("FAILING", "FLAPPING"):
@@ -160,7 +175,7 @@ def target_state(classes: list[str], window_active: bool = False) -> str:
         return "maintenance"
     judged = [c for c in classes if c in ("ok", "warn", "fail")]
     if not judged:
-        return "unknown"
+        return "paused" if classes and all(c == "paused" for c in classes) else "unknown"
     if all(c == "fail" for c in judged):
         return "down"
     if any(c in ("fail", "warn") for c in judged):
@@ -172,8 +187,8 @@ def target_states(store: Store, cat: Catalogue, now: dt.datetime,
                   public_only: bool = False) -> dict[str, dict[str, Any]]:
     """target id -> {state, probes: [view], window}. Only public targets if asked."""
     targets = [t for t in cat.targets.values() if not public_only or is_public(t)]
-    pids = [pid for t in targets for pid, _, _ in enabled_probes(t, public_only)]
-    views = probe_views(store, pids)
+    refs = {pid: (t.id, c.id) for t in targets for pid, _, c in enabled_probes(t, public_only)}
+    views = probe_views(store, list(refs), now, refs)
     out = {}
     for t in targets:
         tv = [views[pid] for pid, _, _ in enabled_probes(t, public_only)]

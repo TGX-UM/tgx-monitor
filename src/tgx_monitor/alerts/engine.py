@@ -252,7 +252,13 @@ class AlertEngine:
 
     # ------------------------------------------------------------------ suppression
     def _silences(self, db: sqlite3.Connection, now: dt.datetime) -> list[dict[str, Any]]:
-        return [dict(r) for r in db.execute("SELECT * FROM silences WHERE until>?", (iso(now),))]
+        """Active silences and pauses, one list: pauses carry ``kind: "pause"``. A paused
+        check does not run, so the engine treats it like a silenced one that wins over
+        everything else (its last state is stale, not news)."""
+        return [*(dict(r) for r in db.execute("SELECT * FROM silences WHERE until>?",
+                                              (iso(now),))),
+                *({**dict(r), "kind": "pause"} for r in db.execute(
+                    "SELECT * FROM pauses WHERE until>?", (iso(now),)))]
 
     def ancestors(self, tid: str) -> list[str]:
         """Ancestors that can block ``tid``: those it is in a cycle with (a cycle that
@@ -284,18 +290,21 @@ class AlertEngine:
 
     def suppression(self, target: Target, check: Check | None, now: dt.datetime,
                     silences: list[dict[str, Any]]) -> str | None:
-        """MAINTENANCE | SILENCED | KNOWN_ISSUE | None, for one target or check.
+        """PAUSED | MAINTENANCE | SILENCED | KNOWN_ISSUE | None, for one target or check.
 
-        A window on an ancestor covers its descendants too: a reload upstream breaks
-        the consumers downstream, often before the upstream's own check notices."""
+        ``silences`` holds pauses too (``kind: "pause"``, see :meth:`_silences`). A window
+        on an ancestor covers its descendants too: a reload upstream breaks the consumers
+        downstream, often before the upstream's own check notices."""
         cat = self.catalogue
+        if any(s.get("kind") == "pause" and covers(s, target.id, check and check.id)
+               for s in silences):
+            return "PAUSED"
         if self._in_window(target, now) or any(
                 self._in_window(cat.targets[a], now)
                 for a in cat.ancestors(target.id) if a in cat.targets):
             return "MAINTENANCE"
         for s in silences:
-            if s["target_id"] == target.id and (not s["check_id"] or (
-                    check is not None and s["check_id"] == check.id)):
+            if s.get("kind") != "pause" and covers(s, target.id, check and check.id):
                 return "SILENCED"
         for k in self.catalogue.known:
             if k.target == target.id and (k.check is None or (check and k.check == check.id)):
@@ -699,7 +708,8 @@ class AlertEngine:
     def view(self) -> dict[str, dict[str, Any]]:
         """probe_id -> {state, health, reason}: health plus the suppression overlay."""
         now = self.now()
-        sil = list_silences(self.store, now)
+        sil = [*list_silences(self.store, now),
+               *({**p, "kind": "pause"} for p in list_pauses(self.store, now))]
         states = {r["probe_id"]: r for r in self.store.query("SELECT * FROM probe_state")}
         open_targets = {r["target_id"] for r in self.store.query(
             "SELECT target_id FROM incidents WHERE closed_at IS NULL")}
@@ -755,3 +765,45 @@ def remove_silence(store: Store, silence_id: int, who: str) -> bool:
     if cur.rowcount:
         store.audit(who, "unsilence", str(silence_id))
     return bool(cur.rowcount)
+
+
+# ---------------------------------------------------------------------- pauses
+def covers(row: dict[str, Any], target_id: str, check_id: str | None) -> bool:
+    """Does a silence or pause row cover this target (check_id None) or check? A row
+    without a check covers the whole target; a row for one check does not cover the
+    target as a whole."""
+    if row["target_id"] != target_id:
+        return False
+    return not row["check_id"] or (check_id is not None and row["check_id"] == check_id)
+
+
+def add_pause(store: Store, target_id: str, reason: str, until: dt.datetime, who: str,
+              check_id: str | None = None, now: dt.datetime | None = None) -> int:
+    cur = store.execute("INSERT INTO pauses(target_id,check_id,reason,created_by,created_at,"
+                        "until) VALUES(?,?,?,?,?,?)",
+                        (target_id, check_id, reason, who, iso(now or utcnow()),
+                         iso(_utc(until))))
+    store.audit(who, "pause", f"{target_id}/{check_id or '*'} until {iso(until)}: {reason}")
+    return int(cur.lastrowid or 0)
+
+
+def list_pauses(store: Store, now: dt.datetime | None = None) -> list[dict[str, Any]]:
+    return store.query("SELECT * FROM pauses WHERE until>? ORDER BY until",
+                       (iso(now or utcnow()),))
+
+
+def end_pause(store: Store, pause_id: int, who: str, now: dt.datetime | None = None) -> bool:
+    """End a pause now. The row stays (until = now) as the record of who paused what."""
+    when = iso(now or utcnow())
+    cur = store.execute("UPDATE pauses SET until=? WHERE id=? AND until>?", (when, pause_id, when))
+    if cur.rowcount:
+        store.audit(who, "resume", f"pause {pause_id}")
+    return bool(cur.rowcount)
+
+
+def paused_probe_ids(catalogue: Catalogue, pauses: list[dict[str, Any]]) -> set[str]:
+    """The probes the scheduler must not run while these pauses last."""
+    if not pauses:
+        return set()
+    return {pid for pid, _via, t, c in catalogue.probes()
+            if any(covers(p, t.id, c.id) for p in pauses)}

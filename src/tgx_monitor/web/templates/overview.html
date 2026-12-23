@@ -2,10 +2,11 @@
 {% from "_macros.html" import pill, probe, ts %}
 {% block main %}
 <ul class="counts" aria-label="Targets by state">
-{% for key in ["down", "degraded", "maintenance", "unknown", "operational"] %}
+{% for key in ["down", "degraded", "maintenance", "paused", "unknown", "operational"] %}
   <li>{{ pill(key) }} <strong>{{ counts.get(key, 0) }}</strong></li>
 {% endfor %}
 </ul>
+{% if n_paused or n_silenced %}<p class="strip"><a href="/silences">{{ n_paused }} paused, {{ n_silenced }} silenced</a></p>{% endif %}
 {% if problems %}<p class="strip strip--amber">The catalogue loaded with {{ problems }} problem(s). See <a href="/catalogue">Catalogue</a>.</p>{% endif %}
 
 <h2>Open incidents</h2>

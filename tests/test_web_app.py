@@ -115,7 +115,7 @@ def test_silences_follow_ownership(tmp_path):
                                        "until": "2h"})
     assert no.status_code == 403
     long = c.post("/silences/new", data={"csrf": tok, "target_id": "svc-a", "reason": "x",
-                                         "until": "40d"})
+                                         "until": "91d"})
     assert long.status_code == 400
     end = c.post(f"/silences/{row['id']}/end", data={"csrf": tok}, follow_redirects=False)
     assert end.status_code == 303
@@ -131,7 +131,8 @@ def test_silences_follow_ownership(tmp_path):
 def test_parse_until():
     assert parse_until("90m", NOW) == NOW + dt.timedelta(minutes=90)
     assert parse_until("2026-11-12T08:00", NOW) == dt.datetime(2026, 11, 12, 8, tzinfo=dt.UTC)
-    for bad in ("2026-01-01T00:00", "31d", "soon"):
+    assert parse_until("31d", NOW) == NOW + dt.timedelta(days=31)  # up to 90 days now
+    for bad in ("2026-01-01T00:00", "91d", "soon"):
         try:
             parse_until(bad, NOW)
         except ValueError:

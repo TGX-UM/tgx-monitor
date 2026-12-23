@@ -254,6 +254,26 @@ async def test_retry_then_back_to_regular_cadence(tmp_path):
     assert len(CALLS) == 2  # the run and its one retry; next run a day later
 
 
+async def test_paused_probe_never_runs_and_runs_at_once_when_resumed(setup):
+    ctx, cat, _ = setup
+    sched = Scheduler(ctx=ctx, catalogue=cat)
+    sched.set_paused({"svc-b"})
+    task = asyncio.create_task(sched.run_forever())
+    await asyncio.sleep(0)  # run_forever has loaded the slots
+    for slot in sched.slots.values():
+        slot.next_due = 0.0
+    await asyncio.sleep(1.5)
+    assert {c for c, _ in CALLS} == {"svc-a"}, "the paused probe did not run"
+    CALLS.clear()
+    for slot in sched.slots.values():
+        slot.next_due = 1e12  # nothing is due by itself any more
+    sched.set_paused(set())
+    await asyncio.sleep(1.5)
+    sched.stop()
+    await task
+    assert CALLS == [("svc-b", "public")], "resumed: due at once"
+
+
 async def test_load_keeps_due_times_and_jitters_new_probes(setup):
     ctx, cat, _ = setup
     sched = Scheduler(ctx=ctx, catalogue=cat)

@@ -1,5 +1,5 @@
 {% extends "private.html" %}
-{% from "_macros.html" import pill, probe, ts, result_glyph %}
+{% from "_macros.html" import pill, probe, ts, result_glyph, control_form, control_list %}
 {% block main %}
 <p>{{ probe(view) }} · target <a href="/target/{{ t.id }}">{{ t.name }}</a> · via <code>{{ via }}</code> · kind <code>{{ c.kind }}</code> every {{ c.every }}</p>
 {% if c.describe %}<p>{{ c.describe }}</p>{% endif %}
@@ -13,9 +13,16 @@
   <dt>Dependencies</dt><dd>{% for a, s in ancestors %}<a href="/target/{{ a }}">{{ a }}</a> {{ pill(s) }}{% if not loop.last %} → {% endif %}{% else %}none{% endfor %}</dd>
   {% if view.state == "BLOCKED" %}<dt>Blocked by</dt><dd>{{ blockers|join(", ") or "an ancestor that has since recovered" }}</dd>{% endif %}
   <dt>Maintenance</dt><dd>{% if window %}in window <code>{{ window.id }}</code> ({{ window.describe }}){% elif next_window %}next window {{ next_window[0].strftime("%a %Y-%m-%d %H:%M") }} to {{ next_window[1].strftime("%H:%M") }} UTC{% else %}none scheduled{% endif %}</dd>
-  <dt>Silences</dt><dd>{% for s in silences %}until {{ ts(s.until) }} by {{ s.created_by }}: {{ s.reason }}{% if not loop.last %}<br>{% endif %}{% else %}none{% endfor %}</dd>
+  <dt>Silenced or paused</dt><dd>{% for s in controls %}{{ "paused" if s.kind == "pause" else "silenced" }}{% if not s.check_id %} (whole target){% endif %} until {{ ts(s.until) }} by {{ s.created_by }}: {{ s.reason }}{% if not loop.last %}<br>{% endif %}{% else %}no{% endfor %}</dd>
   <dt>Known issue</dt><dd>{% for k in known %}{{ k.reason }} (owner {{ k.owner }}, until {{ k.until }}){% if not loop.last %}<br>{% endif %}{% else %}none{% endfor %}</dd>
 </dl>
+
+{% if role and role.may_change(t.id) %}
+<details class="ctl-box"{% if controls %} open{% endif %}><summary>Silence or pause this check</summary>
+{% if controls %}{{ control_list(controls, csrf, path, role) }}{% endif %}
+{{ control_form(csrf, path, target=t.id, check=c.id) }}
+</details>
+{% endif %}
 
 <h2>Assertions in the last run</h2>
 {% if last %}

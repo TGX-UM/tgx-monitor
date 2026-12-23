@@ -9,3 +9,48 @@
 {%- endmacro %}
 {% macro ts(value) -%}{% if value %}<time datetime="{{ value }}">{{ value[:16]|replace("T", " ") }}</time>{% else %}–{% endif %}{%- endmacro %}
 {% macro csrf_field() -%}<input type="hidden" name="csrf" value="{{ csrf }}">{%- endmacro %}
+{#- Silence (the check runs, no alerts) or pause (the check does not run) a target or a check.
+    target/check fixed: hidden fields; checks: a select (empty = the whole target);
+    targets: a target select plus a free check id (the Silences page). -#}
+{% macro control_form(csrf, next, target=None, check=None, checks=None, targets=None) -%}
+<form class="form ctl" method="post" action="/controls/new">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  {% if target %}<input type="hidden" name="target_id" value="{{ target }}">
+  {% else %}<label for="ctl-t">Target</label>
+  <select id="ctl-t" name="target_id" required>{% for t in targets %}<option value="{{ t.id }}">{{ t.id }}</option>{% endfor %}</select>
+  {% endif %}
+  {% if check %}<input type="hidden" name="check_id" value="{{ check }}">
+  {% elif checks %}<label for="ctl-c">Which checks</label>
+  <select id="ctl-c" name="check_id"><option value="">the whole target</option>{% for c in checks %}<option value="{{ c.id }}">{{ c.id }}</option>{% endfor %}</select>
+  {% elif not target %}<label for="ctl-c">Check id <span class="muted">(empty: the whole target)</span></label>
+  <input id="ctl-c" name="check_id" maxlength="100">
+  {% endif %}
+  <label for="ctl-r">Reason</label>
+  <input id="ctl-r" name="reason" required maxlength="500" placeholder="what is going on, and who is on it">
+  <label for="ctl-u">For</label>
+  <select id="ctl-u" name="until">
+    <option value="1d">1 day</option><option value="3d">3 days</option><option value="7d" selected>7 days</option>
+    <option value="30d">30 days</option><option value="90d">90 days</option>
+  </select>
+  <label for="ctl-d">or until the end of <span class="muted">(UTC date, wins over the above)</span></label>
+  <input id="ctl-d" name="until_date" type="date">
+  <p class="ctl__btns">
+    <button class="btn" type="submit" name="action" value="silence">Silence</button>
+    <button class="btn" type="submit" name="action" value="pause">Pause</button>
+  </p>
+  <p class="muted small">Silence: the check keeps running and showing its result, but sends no alerts or reminders. Pause: the check stops running and shows as paused. An open issue stays open either way. Longer than 90 days: a known issue in the config repo.</p>
+</form>
+{%- endmacro %}
+{% macro control_list(rows, csrf, next, role) -%}
+{% if rows %}
+<div class="tbl"><table>
+<thead><tr><th>What</th><th>Target</th><th>Check</th><th>Reason</th><th>By</th><th>Until</th><th></th></tr></thead>
+<tbody>
+{% for s in rows %}
+<tr><td>{{ "Paused" if s.kind == "pause" else "Silenced" }}</td><td><a href="/target/{{ s.target_id }}">{{ s.target_id }}</a></td><td>{{ s.check_id or "all checks" }}</td><td class="wrapcell">{{ s.reason }}</td><td>{{ s.created_by }}</td><td>{{ ts(s.until) }}</td>
+<td>{% if role and role.may_change(s.target_id) %}<form method="post" action="/controls/{{ s.kind }}/{{ s.id }}/end"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}"><button class="btn btn--ghost" type="submit">End now</button></form>{% endif %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<p class="muted">None.</p>{% endif %}
+{%- endmacro %}

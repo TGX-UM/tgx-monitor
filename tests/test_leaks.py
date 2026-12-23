@@ -23,7 +23,8 @@ OPEN_PATHS = {"/livez", "/login", "/api/push/{job}"}
 
 def _concrete(path: str) -> str:
     return (path.replace("{pid}", "svc-a-up@public").replace("{tid}", "svc-a")
-            .replace("{rid:int}", "1").replace("{sid:int}", "1").replace("{job}", "wp-reload"))
+            .replace("{rid:int}", "1").replace("{sid:int}", "1").replace("{job}", "wp-reload")
+            .replace("{kind}", "pause").replace("{cid:int}", "1"))
 
 
 def _routes(app) -> list[Route]:  # noqa: ANN001

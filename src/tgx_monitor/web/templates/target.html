@@ -1,5 +1,5 @@
 {% extends "private.html" %}
-{% from "_macros.html" import pill, probe, ts %}
+{% from "_macros.html" import pill, probe, ts, control_form, control_list %}
 {% block main %}
 <p>{{ pill(state) }}{% if window %} <span class="muted">in window {{ window.id }}: {{ window.describe }}</span>{% endif %}</p>
 <dl class="kv">
@@ -14,6 +14,13 @@
   {% if t.links %}<dt>Links</dt><dd>{% for u in t.links %}<a href="{{ u }}" rel="noopener noreferrer">{{ u }}</a>{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
   {% if t.notes %}<dt>Notes</dt><dd>{{ t.notes }}</dd>{% endif %}
 </dl>
+{% if controls %}<h2>Silenced or paused</h2>
+{{ control_list(controls, csrf, path, role) }}{% endif %}
+{% if role and role.may_change(t.id) %}
+<details class="ctl-box"><summary>Silence or pause this target or one of its checks</summary>
+{{ control_form(csrf, path, target=t.id, checks=t.checks) }}
+</details>
+{% endif %}
 <h2>Checks</h2>
 <div class="tbl"><table>
 <thead><tr><th>Probe</th><th>Kind</th><th>Every</th><th>State</th><th>Last run</th><th>Summary</th></tr></thead>

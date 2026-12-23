@@ -105,6 +105,11 @@ CREATE TABLE IF NOT EXISTS silences (
   id INTEGER PRIMARY KEY, target_id TEXT NOT NULL, check_id TEXT,
   reason TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL, until TEXT NOT NULL
 );
+-- A paused check is not run at all (a silence only holds back its alerts).
+CREATE TABLE IF NOT EXISTS pauses (
+  id INTEGER PRIMARY KEY, target_id TEXT NOT NULL, check_id TEXT,
+  reason TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL, until TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS job_runs (
   id INTEGER PRIMARY KEY, job TEXT NOT NULL, task_id TEXT,
