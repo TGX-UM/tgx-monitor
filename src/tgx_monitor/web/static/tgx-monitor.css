@@ -145,8 +145,11 @@ fieldset { border: 1px solid var(--line); border-radius: .4rem; margin: .4rem 0;
 .btn--ghost { background: transparent; border-color: currentColor; color: inherit; margin: 0; padding: .15rem .6rem; font-weight: 400; }
 .ctl__btns { display: flex; gap: .6rem; margin: 0; }
 .ctl__btns .btn { margin-top: .4rem; }
-.ctl-box { margin: 1rem 0; }
-.ctl-box > summary { cursor: pointer; font-weight: 600; }
+.ctl-box { margin: 1rem 0 1.5rem; border: 2px solid var(--tgx-navy); border-radius: .4rem; padding: .5rem .9rem; background: #0b2d5110; max-width: 40rem; }
+.ctl-box > summary { cursor: pointer; font-weight: 700; color: var(--tgx-navy); list-style-position: inside; }
+.ctl-box > summary::before { content: "⏸ "; }
+.ctl-box[open] > summary { margin-bottom: .4rem; }
+@media (prefers-color-scheme: dark) { .ctl-box { border-color: var(--maint); background: #a9adf014; } .ctl-box > summary { color: inherit; } }
 
 /* Public service list and 90-day bars. */
 .svc { list-style: none; padding: 0; margin: 0; display: grid; gap: .8rem; }

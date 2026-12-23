@@ -207,7 +207,7 @@ def _json(raw: Any, default: Any) -> Any:
 
 def _target(store: Store, cat: Catalogue, now: dt.datetime, tid: str) -> dict[str, Any]:
     t = cat.targets[tid]
-    s = S.target_states(store, cat, now)
+    s = S.target_states(store, cat, now, only=[tid, *cat.ancestors(tid)])
     probes = []
     for c in t.checks:
         for pid, via in c.probe_ids():
@@ -237,7 +237,7 @@ def _probe(cat: Catalogue, pid: str) -> tuple[str, Target, Check] | None:
 def _check(store: Store, cat: Catalogue, now: dt.datetime, pid: str) -> dict[str, Any]:
     via, t, c = _probe(cat, pid)  # type: ignore[misc]
     view = S.probe_views(store, [pid], now, {pid: (t.id, c.id)})[pid]
-    states = S.target_states(store, cat, now)
+    states = S.target_states(store, cat, now, only=cat.ancestors(t.id))
     last = store.one("SELECT * FROM results WHERE probe_id=? ORDER BY started_at DESC LIMIT 1",
                      (pid,))
     if last:
@@ -351,13 +351,17 @@ def _results_for(store: Store, cat: Catalogue, now: dt.datetime,
               for pid, via in c.probe_ids()]
     views = S.probe_views(store, [p[0] for p in probes], now,
                           {pid: (t.id, c.id) for pid, _via, t, c in probes})
+    ids = [v["last"]["id"] for v in views.values() if v["last"]]
+    outcomes_by: dict[int, Any] = {}
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        outcomes_by.update((r["id"], r["outcomes"]) for r in store.query(
+            f"SELECT id, outcomes FROM results WHERE id IN ({','.join('?' * len(chunk))})",
+            chunk))
     rows = []
     for pid, via, t, c in probes:
         last = views[pid]["last"]
-        outcomes = []
-        if last:
-            full = store.one("SELECT outcomes FROM results WHERE id=?", (last["id"],))
-            outcomes = _json(full and full["outcomes"], [])
+        outcomes = _json(outcomes_by.get(last["id"]), []) if last else []
         rows.append({"pid": pid, "via": via, "t": t, "c": c, "view": views[pid],
                      "outcomes": outcomes})
     return rows

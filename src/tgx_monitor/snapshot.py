@@ -123,17 +123,27 @@ def probe_views(store: Store, probe_ids: Iterable[str], now: dt.datetime | None 
     have never run (no state row to read them from)."""
     from .model import utcnow
 
-    states = {r["probe_id"]: r for r in store.query("SELECT * FROM probe_state")}
+    # A handful of queries, not one per probe: the UI shares core's connection and its
+    # lock, so each query can wait behind a result being written (fsync on Gluster), and
+    # the overview needs ~900 probes. Until 2026-12-23 this made pages take seconds.
+    pids = list(probe_ids)
+    want = set(pids)
+    states = {r["probe_id"]: r for r in store.query("SELECT * FROM probe_state")
+              if r["probe_id"] in want}
     pauses = store.query("SELECT target_id, check_id FROM pauses WHERE until>?",
                          (iso(now or utcnow()),))
-    out: dict[str, dict[str, Any]] = {}
     cols = "id, status, warn, started_at, summary, duration_ms, config_sha"
-    for pid in probe_ids:
+    rids = [st["last_result_id"] for st in states.values() if st.get("last_result_id")]
+    by_id: dict[int, dict[str, Any]] = {}
+    for i in range(0, len(rids), 500):  # under SQLite's bound-variable limit
+        chunk = rids[i:i + 500]
+        by_id.update((r["id"], r) for r in store.query(
+            f"SELECT {cols} FROM results WHERE id IN ({','.join('?' * len(chunk))})", chunk))
+    out: dict[str, dict[str, Any]] = {}
+    for pid in pids:
         st = states.get(pid, {})
-        last = None
-        if st.get("last_result_id"):
-            last = store.one(f"SELECT {cols} FROM results WHERE id=?", (st["last_result_id"],))
-        if last is None:
+        last = by_id.get(st.get("last_result_id") or -1)
+        if last is None and st:  # a state row whose result was pruned: rare
             last = store.one(f"SELECT {cols} FROM results WHERE probe_id=? "
                              "ORDER BY started_at DESC LIMIT 1", (pid,))
         tid, cid = (refs or {}).get(pid) or (st.get("target_id"), st.get("check_id"))
@@ -184,9 +194,14 @@ def target_state(classes: list[str], window_active: bool = False) -> str:
 
 
 def target_states(store: Store, cat: Catalogue, now: dt.datetime,
-                  public_only: bool = False) -> dict[str, dict[str, Any]]:
-    """target id -> {state, probes: [view], window}. Only public targets if asked."""
-    targets = [t for t in cat.targets.values() if not public_only or is_public(t)]
+                  public_only: bool = False,
+                  only: Iterable[str] | None = None) -> dict[str, dict[str, Any]]:
+    """target id -> {state, probes: [view], window}. Only public targets if asked, and
+    only the targets in ``only`` if given (a target page needs itself and its ancestors,
+    not all 130)."""
+    keep = set(only) if only is not None else None
+    targets = [t for t in cat.targets.values() if (not public_only or is_public(t))
+               and (keep is None or t.id in keep)]
     refs = {pid: (t.id, c.id) for t in targets for pid, _, c in enabled_probes(t, public_only)}
     views = probe_views(store, list(refs), now, refs)
     out = {}

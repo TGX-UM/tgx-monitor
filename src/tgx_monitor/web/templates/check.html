@@ -5,6 +5,13 @@
 {% if c.describe %}<p>{{ c.describe }}</p>{% endif %}
 {% if c.purpose %}<p><strong>Purpose:</strong> {{ c.purpose }}</p>{% endif %}
 
+{% if role and role.may_change(t.id) %}
+<details class="ctl-box"{% if controls %} open{% endif %}><summary>Silence or pause this check</summary>
+{% if controls %}{{ control_list(controls, csrf, path, role) }}{% endif %}
+{{ control_form(csrf, path, target=t.id, check=c.id) }}
+</details>
+{% endif %}
+
 <h2>Why it is in this state</h2>
 <dl class="kv">
   <dt>Engine state</dt><dd>{{ view.state }}{% if view.since %} since {{ ts(view.since) }}{% endif %}</dd>
@@ -16,13 +23,6 @@
   <dt>Silenced or paused</dt><dd>{% for s in controls %}{{ "paused" if s.kind == "pause" else "silenced" }}{% if not s.check_id %} (whole target){% endif %} until {{ ts(s.until) }} by {{ s.created_by }}: {{ s.reason }}{% if not loop.last %}<br>{% endif %}{% else %}no{% endfor %}</dd>
   <dt>Known issue</dt><dd>{% for k in known %}{{ k.reason }} (owner {{ k.owner }}, until {{ k.until }}){% if not loop.last %}<br>{% endif %}{% else %}none{% endfor %}</dd>
 </dl>
-
-{% if role and role.may_change(t.id) %}
-<details class="ctl-box"{% if controls %} open{% endif %}><summary>Silence or pause this check</summary>
-{% if controls %}{{ control_list(controls, csrf, path, role) }}{% endif %}
-{{ control_form(csrf, path, target=t.id, check=c.id) }}
-</details>
-{% endif %}
 
 <h2>Assertions in the last run</h2>
 {% if last %}
