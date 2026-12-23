@@ -127,3 +127,21 @@ def test_public_command_registered():
     add_commands(p.add_subparsers(dest="cmd"))
     args = p.parse_args(["serve-public", "--dir", "/srv/x"])
     assert args.port == 8080 and args.dir == "/srv/x" and callable(args.fn)
+
+
+def test_states_take_a_few_queries_not_one_per_probe():
+    """The UI shares core's connection and lock: one query per probe (~900 on the overview)
+    made every page wait behind result writes. A fixed handful, whatever the probe count."""
+    import tempfile
+    from pathlib import Path
+
+    cat = make_catalogue(Path(tempfile.mkdtemp()) / "catalogue", plant="plain")
+    store = make_store(planted=False)
+    calls = []
+    real = store.query
+    store.query = lambda sql, params=(): (calls.append(sql), real(sql, params))[1]  # type: ignore[method-assign]
+    states = S.target_states(store, cat, NOW)
+    assert states["svc-a"]["state"] == "degraded" and states["svc-a"]["probes"][0]["last"]
+    assert len(calls) <= 3, calls
+    calls.clear()
+    assert set(S.target_states(store, cat, NOW, only=["svc-b"])) == {"svc-b"}
